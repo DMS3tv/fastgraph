@@ -134,7 +134,6 @@ class CalibrationDialog(QDialog):
             self._capturing = False
             return
 
-        # Stop after 3 seconds
         QTimer.singleShot(3000, self._stop_capture)
 
     def _audio_cb(self, indata, frames, time_info, status) -> None:

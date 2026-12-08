@@ -93,7 +93,6 @@ def trace(points, color, width):
     p.drawPath(path)
 
 
-# Two traces in the FastGraph palette
 trace(
     [
         (196, 560),
@@ -157,7 +156,7 @@ p.fillPath(body, QBrush(pb))
 p.drawPath(body)
 p.setPen(Qt.PenStyle.NoPen)
 p.setBrush(marker)
-p.drawPath(rrect(60, -34, 80, 68, 10))  # cap band
+p.drawPath(rrect(60, -34, 80, 68, 10))
 tip = QPainterPath(QPointF(130, -22))
 tip.lineTo(QPointF(200, -6))
 tip.lineTo(QPointF(200, 6))

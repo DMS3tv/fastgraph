@@ -81,7 +81,7 @@ def _rbj(kind: str, f0: float, q: float, gain_db: float = 0.0) -> tuple[list, li
     elif kind == "lowpass":
         b = [(1 - cos_w0) / 2, 1 - cos_w0, (1 - cos_w0) / 2]
         a = [1 + alpha, -2 * cos_w0, 1 - alpha]
-    else:  # peaking
+    else:
         amp = 10.0 ** (gain_db / 40.0)
         b = [1 + alpha * amp, -2 * cos_w0, 1 - alpha * amp]
         a = [1 + alpha / amp, -2 * cos_w0, 1 - alpha / amp]

@@ -20,8 +20,7 @@ Design rules:
 - The queue never decides *how* to do anything; it only says *what* must
   happen, via :class:`Effect`.
 
-Bugs closed by construction relative to the inline implementation (see
-``FASTGRAPH_REVIEW_2026-09-08.md`` section B):
+Bugs this design closes by construction:
 
 - **B4** — a terminal sweep error runs a full ``reset()``, so ``target`` and
   ``index`` cannot survive as a phantom queue.
@@ -136,10 +135,6 @@ class MeasurementQueue:
     last_diagnostics: Any = None
     last_distortion: Any = None
 
-    # ------------------------------------------------------------------
-    # Queries
-    # ------------------------------------------------------------------
-
     def is_active(self) -> bool:
         """Whether a queue is running (a target was set and not cleared)."""
         return self.target > 0
@@ -153,9 +148,7 @@ class MeasurementQueue:
         """
         return self.state == QueueState.IDLE and not self.is_active()
 
-    # ------------------------------------------------------------------
     # The one place state is cleared
-    # ------------------------------------------------------------------
 
     def reset(self, *, keep_counters: bool = False) -> None:
         """Clear sweep-scoped state, and the counters unless asked not to.
@@ -181,10 +174,6 @@ class MeasurementQueue:
             self.target = 0
             self.index = 0
             self.attempts = 0
-
-    # ------------------------------------------------------------------
-    # Transitions
-    # ------------------------------------------------------------------
 
     def begin(self, *, target: int, two_channel: bool) -> QueueDecision:
         """Start a queue of ``target`` measurements. Ignored unless idle."""
@@ -230,9 +219,9 @@ class MeasurementQueue:
                 self.pending_pair_first_diagnostics = None
             effects = (Effect.STOP_BALANCE, Effect.START_SWEEP)
 
-        # The inline implementation clears these unconditionally before every
-        # sweep, including the second stage of a pair; the first channel's
-        # diagnostics are already parked in ``pending_pair_first_diagnostics``.
+        # These clear unconditionally before every sweep, including the second
+        # stage of a pair; the first channel's diagnostics are already parked in
+        # ``pending_pair_first_diagnostics``.
         self.last_timing_quality = None
         self.last_diagnostics = None
         self.last_distortion = None

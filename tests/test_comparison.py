@@ -45,9 +45,7 @@ def _flat_delta(values: np.ndarray) -> DeltaResult:
     return DeltaResult(freqs=GRID, delta_db=np.asarray(values, dtype=float), offset_db=0.0)
 
 
-# ---------------------------------------------------------------------------
 # Target loading
-# ---------------------------------------------------------------------------
 
 
 def test_load_target_two_column_normalizes_at_1khz(tmp_path: Path) -> None:
@@ -120,11 +118,6 @@ def test_load_target_warns_when_1khz_is_outside_the_file(tmp_path: Path) -> None
     assert mag_db[-1] == pytest.approx(0.0)
 
 
-# ---------------------------------------------------------------------------
-# The common grid
-# ---------------------------------------------------------------------------
-
-
 def test_common_grid_matches_the_rms_average_grid() -> None:
     freqs, _ = compute_rms_average([(np.array([20.0, 20000.0]), np.array([0.0, 0.0]))])
 
@@ -159,11 +152,6 @@ def test_resample_to_common_sorts_unordered_input() -> None:
     shuffled = resample_to_common([1000.0, 10000.0, 100.0], [6.0, 12.0, 0.0])
 
     assert np.allclose(ordered, shuffled)
-
-
-# ---------------------------------------------------------------------------
-# Delta
-# ---------------------------------------------------------------------------
 
 
 def test_delta_is_measurement_minus_target() -> None:
@@ -246,11 +234,6 @@ def test_delta_smoothing_is_linear_over_the_subtraction() -> None:
     assert np.allclose(combined.delta_db, smooth_measure - smooth_target, atol=1e-9)
 
 
-# ---------------------------------------------------------------------------
-# Deviation scoring
-# ---------------------------------------------------------------------------
-
-
 def _shelf_and_dip() -> np.ndarray:
     """+6 dB below 200 Hz, -3 dB from 2 kHz to 10 kHz, flat elsewhere."""
     delta = np.zeros_like(GRID)
@@ -322,11 +305,6 @@ def test_format_deviation_summary_has_one_line_per_band() -> None:
         assert line.startswith(band[0])
     assert "Bass" in lines[0] and "RMS  6.00 dB" in lines[0]
     assert lines[-1].startswith("Overall") and "match" in lines[-1]
-
-
-# ---------------------------------------------------------------------------
-# EQ suggestion
-# ---------------------------------------------------------------------------
 
 
 def test_eq_recovers_a_known_single_filter() -> None:
@@ -485,11 +463,6 @@ def test_format_eq_table_says_so_when_nothing_is_suggested() -> None:
     assert "no filters suggested" in format_eq_table(EqSuggestion())
 
 
-# ---------------------------------------------------------------------------
-# A/B reference layers
-# ---------------------------------------------------------------------------
-
-
 def test_load_reference_from_txt(tmp_path: Path) -> None:
     path = _write(tmp_path / "Sennheiser HD600.txt", "20\t9\n1000\t4\n20000\t1\n")
 
@@ -568,11 +541,6 @@ def test_load_reference_from_measure_session_rejects_an_empty_session(
         load_reference_from_measure_session(path)
 
 
-# ---------------------------------------------------------------------------
-# End to end
-# ---------------------------------------------------------------------------
-
-
 def test_measurement_against_target_scores_and_corrects(tmp_path: Path) -> None:
     """A file-loaded target, a synthetic measurement, and the whole pipeline."""
     target_path = _write(
@@ -591,6 +559,6 @@ def test_measurement_against_target_scores_and_corrects(tmp_path: Path) -> None:
 
     assert score.match_percent < 100.0
     assert suggestion.filters
-    assert suggestion.filters[0].gain_db < 0.0  # the fix cuts the bump
+    assert suggestion.filters[0].gain_db < 0.0
     assert suggestion.residual_rms_db < 0.15 * score.overall_rms_db
     assert format_eq_apo(suggestion).startswith("Preamp: ")

@@ -144,7 +144,6 @@ def _configure_plot_widget(pw: pg.PlotWidget) -> None:
     pw.showGrid(x=True, y=True, alpha=0.15)
     pw.setXRange(*_full_x_range(), padding=0)
     ax.setTicks([[(np.log10(freq), label) for freq, label in MEASURE_FREQUENCY_TICKS]])
-    # Lock to 25 dB per decade (1 decade on x equals 25 dB on y).
     pw.getPlotItem().getViewBox().setAspectLocked(lock=True, ratio=25.0)
 
 
@@ -205,7 +204,6 @@ class DualPlotWidget(QWidget):
         self._reveal_timer.setInterval(10)
         self._reveal_timer.timeout.connect(self._tick_reveal_animation)
 
-        # 1 kHz and 0 dB reference lines
         self._reference_lines: list[pg.InfiniteLine] = []
         for pw in (self._bot_plot,):
             ref = pg.InfiniteLine(
@@ -225,10 +223,6 @@ class DualPlotWidget(QWidget):
 
     def _emit_measurement_files_dropped(self, paths: list[str]) -> None:
         self.measurement_files_dropped.emit(paths)
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def _bottom_accent_color(self) -> str:
         if self._brand_mode:
@@ -353,9 +347,7 @@ class DualPlotWidget(QWidget):
         self.set_delta_mode(False)
         self._redraw_compare_layers()
 
-    # ------------------------------------------------------------------
     # Target comparison (target curve, A/B references, delta view)
-    # ------------------------------------------------------------------
 
     def set_target_curve(
         self,
@@ -477,9 +469,7 @@ class DualPlotWidget(QWidget):
             legend.addItem(item, name)
         legend.show()
 
-    # ------------------------------------------------------------------
     # Distortion overlay (secondary right axis on the bottom viewport)
-    # ------------------------------------------------------------------
 
     def set_distortion_overlay(
         self,
@@ -622,7 +612,6 @@ class DualPlotWidget(QWidget):
         return self._bot_plot.grab()
 
     def _setup_plot_context_menu(self, pw: pg.PlotWidget, default_name: str) -> None:
-        # Hide pyqtgraph's large default context menu and replace with export-only options.
         pw.setMenuEnabled(False)
         pw.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         pw.customContextMenuRequested.connect(
@@ -660,9 +649,7 @@ class DualPlotWidget(QWidget):
                 exporter = pyqtgraph.exporters.SVGExporter(pw.plotItem)
                 exporter.export(path)
 
-    # ------------------------------------------------------------------
     # Internal drawing
-    # ------------------------------------------------------------------
 
     def _clear_items(self) -> None:
         self._reveal_timer.stop()

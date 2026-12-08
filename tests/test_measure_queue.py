@@ -42,11 +42,6 @@ def running(**fields) -> MeasurementQueue:
     return queue_in(QueueState.QUEUE_RUNNING, **defaults)
 
 
-# ---------------------------------------------------------------------------
-# The transition table, one parametrized case per row
-# ---------------------------------------------------------------------------
-
-
 def _row_01(queue: MeasurementQueue):
     return queue.begin(target=3, two_channel=False)
 
@@ -334,11 +329,6 @@ def test_row22_allows_device_reselect_is_false_while_busy():
         assert queue.allows_device_reselect() is False
 
 
-# ---------------------------------------------------------------------------
-# Named behaviour tests
-# ---------------------------------------------------------------------------
-
-
 def test_queue_state_values_match_app_state_strings():
     # The window compares these as plain strings.
     assert QueueState.IDLE.value == "idle"
@@ -502,7 +492,7 @@ def test_retry_attempt_numbering_matches_today_dialog_text():
         queue.begin_sweep()
         decision = queue.on_error(message="timing drift", timing_failure=True)
         assert decision.retry_attempt == expected_attempt
-        # Same text ``_on_sweep_error`` builds today.
+        # Same text ``MeasureController.on_sweep_error`` builds today.
         assert (
             f"Retry attempt {decision.retry_attempt} of {MAX_SWEEP_ATTEMPTS}?"
             == f"Retry attempt {expected_attempt} of 3?"
@@ -609,9 +599,7 @@ def test_clear_all_is_a_noop_while_busy():
     assert queue.state == QueueState.PASS_FAIL
 
 
-# ---------------------------------------------------------------------------
 # is_device_failure — every string the sweep path can actually emit
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

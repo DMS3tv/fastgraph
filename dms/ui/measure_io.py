@@ -91,10 +91,6 @@ class MeasureIO(QObject):
                 extra={"source": "measure", "details": {"error": str(exc)}},
             )
 
-    # ------------------------------------------------------------------
-    # Measure sessions
-    # ------------------------------------------------------------------
-
     def measure_default_dir(self) -> Path:
         configured = str(self._window._settings.get("measure_session_directory") or "").strip()
         if configured:
@@ -475,10 +471,6 @@ class MeasureIO(QObject):
         logger.error(
             "Measure recovery save failed", extra={"source": "measure", "details": {"error": error}}
         )
-
-    # ------------------------------------------------------------------
-    # Exports
-    # ------------------------------------------------------------------
 
     def choose_export_directory(self) -> None:
         window = self._window

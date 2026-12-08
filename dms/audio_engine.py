@@ -26,9 +26,6 @@ from dms.recording_dump import save_failed_recording
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Device helpers
-# ---------------------------------------------------------------------------
 
 WINDOWS_HOST_API_PRIORITY = (
     "windows wasapi",
@@ -299,9 +296,7 @@ def device_channel_count(device: Any, kind: str = "input") -> int:
     return d[f"max_{kind}_channels"]
 
 
-# ---------------------------------------------------------------------------
 # Level monitor — runs as a background InputStream
-# ---------------------------------------------------------------------------
 
 #: Silence floor reported by every level reader, in dBFS.
 SILENCE_DBFS = -120.0
@@ -514,9 +509,7 @@ class DualLevelMonitor(QObject):
             self._latest_pair = pair
 
 
-# ---------------------------------------------------------------------------
 # Device poller — enumerates devices off the GUI thread
-# ---------------------------------------------------------------------------
 
 #: How often the device poller re-enumerates PortAudio.
 DEVICE_POLL_INTERVAL_MS = 1500
@@ -676,9 +669,7 @@ class DevicePoller(QObject):
         self.devices_changed.emit(outputs, inputs)
 
 
-# ---------------------------------------------------------------------------
 # Sweep worker — runs measurement in background thread
-# ---------------------------------------------------------------------------
 
 
 class SweepWorker(QObject):
@@ -823,7 +814,7 @@ class SweepWorker(QObject):
             recording = sd.playrec(
                 out_signal,
                 samplerate=fs,
-                input_mapping=[input_channel + 1],  # 1-based
+                input_mapping=[input_channel + 1],
                 output_mapping=[output_channel + 1] if routed_output else None,
                 device=(input_device, output_device),
                 dtype="float32",

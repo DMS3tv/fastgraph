@@ -284,7 +284,7 @@ def test_close_prompts_before_discarding_kept_curves(make_main_window, monkeypat
 
     window.measure.kept_curves.append(flat_curve())
     # The prompt is about *unsaved* work now, so keeping a curve has to mark
-    # the Measure session dirty the way ``_on_keep`` does.
+    # the Measure session dirty the way ``MeasureController.on_keep`` does.
     window.measure_io.mark_dirty()
     answers = []
 

@@ -92,8 +92,6 @@ class AnnotationOverlay(QWidget):
         self._viewport.installEventFilter(self)
         self._fit()
 
-    # Geometry -----------------------------------------------------------
-
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self._viewport and event.type() == QEvent.Type.Resize:
             self._fit()
@@ -114,8 +112,6 @@ class AnnotationOverlay(QWidget):
         scene = self._graph.viewportTransform().inverted()[0].map(QPointF(point))
         view = self._vb().mapSceneToView(scene)
         return (view.x(), view.y())
-
-    # Model --------------------------------------------------------------
 
     def set_mode(self, mode: str) -> None:
         if mode not in MODES:
@@ -204,8 +200,6 @@ class AnnotationOverlay(QWidget):
             self._laser_timer.stop()
         self.update()
 
-    # Mouse --------------------------------------------------------------
-
     def mousePressEvent(self, event) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self.mode == "pointer":
             event.ignore()
@@ -239,8 +233,6 @@ class AnnotationOverlay(QWidget):
         self._cursor = None
         self.update()
         super().leaveEvent(event)
-
-    # Painting -----------------------------------------------------------
 
     def _font(self) -> QFont:
         font = QFont(self.font())

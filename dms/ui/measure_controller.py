@@ -1332,10 +1332,6 @@ class MeasureController(QObject):
             return "variation"
         return "variation" if self._window.measure_tab.variation_toggle.isChecked() else "average"
 
-    # ------------------------------------------------------------------
-    # Distortion overlay
-    # ------------------------------------------------------------------
-
     def _distortion_overlay_enabled(self) -> bool:
         toggle = getattr(getattr(self._window, "measure_tab", None), "distortion_toggle", None)
         return toggle is not None and bool(toggle.isChecked())
@@ -1407,10 +1403,6 @@ class MeasureController(QObject):
                 distortion = None
         self.queue.last_distortion = distortion
         return (freqs, mag_db), distortion
-
-    # ------------------------------------------------------------------
-    # Level mode (1 kHz reference vs absolute dB SPL)
-    # ------------------------------------------------------------------
 
     def level_mode(self) -> str:
         mode = str(self._window._settings.get("measure_level_mode") or "ref_1khz")

@@ -63,9 +63,6 @@ class StartAlignmentResult:
     marker_locked_candidate: int | None
     start_confidence: float
     start_marker_confidence: float
-    # Peak-to-background confidence of the sweep correlation. This is the
-    # value that start_confidence now reports; it is repeated here so the
-    # two other components stay visible in diagnostics.
     background_confidence: float = 0.0
     # Peak-to-next-best confidence. Reported only; a valid sweep with a strong
     # secondary arrival scores close to 1.0 here, so it must not gate.
@@ -382,7 +379,7 @@ def is_retryable_timing_failure(
 #: Substrings that identify an audio-device or stream failure rather than a
 #: measurement-quality failure. Sourced from every ``error.emit`` in
 #: ``SweepWorker._run_inner`` (``dms/audio_engine.py``) plus the device guard in
-#: ``MainWindow._start_next_sweep``. Matched case-insensitively.
+#: ``MeasureController.start_next_sweep``. Matched case-insensitively.
 #: Only a device that is gone or lacks the channel is hopeless. A PortAudio
 #: stream error can be transient (a busy exclusive-mode device, a hiccup at
 #: stream start), so it keeps its retry prompt.

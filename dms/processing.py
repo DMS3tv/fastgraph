@@ -42,11 +42,6 @@ def sigma_from_percentiles(
     return 0.5 * (outer + inner)
 
 
-# ---------------------------------------------------------------------------
-# Log swept-sine generation
-# ---------------------------------------------------------------------------
-
-
 def generate_log_sweep(
     duration: float,
     fs: int,
@@ -70,11 +65,6 @@ def generate_log_sweep(
         sweep[-fade_n:] *= fade[::-1]
 
     return sweep.astype(np.float32)
-
-
-# ---------------------------------------------------------------------------
-# Frequency response computation
-# ---------------------------------------------------------------------------
 
 
 def compute_frequency_response(
@@ -104,9 +94,7 @@ def compute_frequency_response(
     return frequency_response_from_ir(ir_window, fs, f_low=f_low, f_high=f_high)
 
 
-# ---------------------------------------------------------------------------
 # Sweep deconvolution — circular impulse response and its windows
-# ---------------------------------------------------------------------------
 
 #: Search span for the linear peak around index 0, in milliseconds.
 PEAK_SEARCH_PRE_MS = 5.0
@@ -525,11 +513,6 @@ def _band_response(
     )
 
 
-# ---------------------------------------------------------------------------
-# Absolute SPL calibration
-# ---------------------------------------------------------------------------
-
-
 def absolute_spl_offset_db(
     *,
     sensitivity_pa_per_fs: float,
@@ -550,11 +533,6 @@ def absolute_spl_offset_db(
     amplitude = float(sweep_peak_fs) * 10.0 ** (float(output_level_db) / 20.0)
     pressure_rms = amplitude / np.sqrt(2.0) * float(sensitivity_pa_per_fs)
     return float(20.0 * np.log10(pressure_rms / 20e-6))
-
-
-# ---------------------------------------------------------------------------
-# Normalization — skip-noise, anchor at 1 kHz
-# ---------------------------------------------------------------------------
 
 
 def normalize_at_1khz(
@@ -592,11 +570,6 @@ def value_at(
     return float(np.interp(f, freqs, values))
 
 
-# ---------------------------------------------------------------------------
-# Downsampling — log-spaced, guaranteed 1 kHz point
-# ---------------------------------------------------------------------------
-
-
 def log_grid(
     n_points: int = GRID_POINTS,
     f_low: float = F_LOW,
@@ -605,7 +578,6 @@ def log_grid(
 ) -> np.ndarray:
     """Log-spaced grid with the point nearest ``f_ref`` snapped onto it."""
     target = np.logspace(np.log10(f_low), np.log10(f_high), n_points)
-    # Replace nearest point to f_ref with exactly f_ref
     idx_ref = int(np.argmin(np.abs(target - f_ref)))
     target[idx_ref] = f_ref
     # Ensure sorted (replacing shouldn't break sort, but guard it)
@@ -712,11 +684,6 @@ def downsample_to_log_points(
     )
 
 
-# ---------------------------------------------------------------------------
-# RMS average across kept curves
-# ---------------------------------------------------------------------------
-
-
 def compute_rms_average(
     curves: list[tuple[np.ndarray, np.ndarray]],
     n_points: int = GRID_POINTS,
@@ -739,7 +706,6 @@ def compute_rms_average(
     count = 0
     for freqs, mag_db in curves:
         vals = np.interp(common_freqs, freqs, mag_db)
-        # RMS average in linear (power) space
         sum_lin += 10.0 ** (vals / 10.0)
         count += 1
 

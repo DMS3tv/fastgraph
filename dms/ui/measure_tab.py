@@ -342,8 +342,6 @@ class MeasureTab(QWidget):
             self._window.measure.on_distortion_overlay_changed
         )
         row.addWidget(self.distortion_toggle)
-        # Distortion is not measured for now: the switch stays off and hidden,
-        # which also skips the harmonic analysis. Show it again to restore.
         self.distortion_toggle.hide()
 
         self.hrtf_toggle = ToggleSwitch("HRTF")

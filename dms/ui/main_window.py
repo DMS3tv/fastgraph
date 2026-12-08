@@ -440,10 +440,8 @@ class MainWindow(QMainWindow):
         if key == "shortcut_bindings":
             self._configure_keyboard_shortcuts()
         if key == "brand_mode":
-            # SettingsWidget._save already persisted this value; avoid a redundant write.
             self._theme_controller.set_brand_mode(bool(_value), persist=False)
         if key == "theme":
-            # SettingsWidget._save already persisted this value; avoid a redundant write.
             self._theme_controller.set_theme(str(_value), persist=False)
         logger.info("Setting saved", extra={"source": "settings", "details": {"name": key}})
         self._statusbar.showMessage("Setting saved.")

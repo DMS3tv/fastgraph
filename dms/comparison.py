@@ -45,10 +45,6 @@ from dms.processing import (
     value_at,
 )
 
-# ---------------------------------------------------------------------------
-# The common grid
-# ---------------------------------------------------------------------------
-
 #: Sample rate the suggested peaking filters are defined at. Equalizer APO,
 #: every AutoEQ preset and the usual convolution hosts all assume 48 kHz, and
 #: a bell's dB response only depends on the sample rate through the bilinear
@@ -62,11 +58,6 @@ COMMON_GRID = log_grid()
 COMMON_GRID.flags.writeable = False
 
 _LOG_COMMON_GRID = np.log10(np.asarray(COMMON_GRID, dtype=float))
-
-
-# ---------------------------------------------------------------------------
-# Small array helpers
-# ---------------------------------------------------------------------------
 
 
 def _as_sorted_pair(
@@ -114,11 +105,6 @@ def _band_mask(freqs: np.ndarray, f_low: float, f_high: float) -> np.ndarray:
     return (freqs >= float(f_low)) & (freqs <= float(f_high))
 
 
-# ---------------------------------------------------------------------------
-# Target curves
-# ---------------------------------------------------------------------------
-
-
 def load_target_curve(path: str | Path) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Load a target curve, normalized so 1 kHz reads 0 dB.
 
@@ -156,10 +142,6 @@ def load_target_curve(path: str | Path) -> tuple[np.ndarray, np.ndarray, list[st
     anchor = min(max(F_REF, float(freqs[0])), float(freqs[-1]))
     return freqs, mag_db - value_at(freqs, mag_db, anchor, log_x=True), warnings
 
-
-# ---------------------------------------------------------------------------
-# Delta
-# ---------------------------------------------------------------------------
 
 OFFSET_MODES = ("1khz", "mean_200_2k", "none")
 
@@ -236,10 +218,6 @@ def delta_curve(
         offset_db=float(offset),
     )
 
-
-# ---------------------------------------------------------------------------
-# Deviation scoring
-# ---------------------------------------------------------------------------
 
 DEFAULT_BANDS: tuple[tuple[str, float, float], ...] = (
     ("Bass", 20.0, 200.0),
@@ -360,11 +338,6 @@ def format_deviation_summary(score: DeviationScore) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# Peaking filters
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class PeakingFilter:
     """One RBJ peaking (bell) filter, as Equalizer APO understands it."""
@@ -458,10 +431,6 @@ def compute_preamp_db(
     peak = float(np.max(response))
     return -peak if peak > 0.0 else 0.0
 
-
-# ---------------------------------------------------------------------------
-# EQ suggestion
-# ---------------------------------------------------------------------------
 
 #: Stop adding filters once one buys less than this much residual RMS.
 EQ_MIN_IMPROVEMENT_DB = 0.1
@@ -673,11 +642,6 @@ def format_eq_table(suggestion: EqSuggestion) -> str:
     for index, item in enumerate(suggestion.filters, start=1):
         lines.append(f"{index:>3}   {item.freq_hz:>9.0f}   {item.gain_db:>+9.1f}   {item.q:>4.2f}")
     return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------
-# A/B reference layers
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)

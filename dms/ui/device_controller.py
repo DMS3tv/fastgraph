@@ -89,10 +89,6 @@ class DeviceController(QObject):
         self.sync_device_poller()
         self.device_poller.start()
 
-    # ------------------------------------------------------------------
-    # Selection
-    # ------------------------------------------------------------------
-
     def current_output_device(self) -> int | None:
         value = self._window.measure_tab.out_dev_combo.currentData()
         return int(value) if value is not None else None
@@ -225,10 +221,6 @@ class DeviceController(QObject):
         if len(input_lines) == 1:
             input_lines.append("   none")
         return "\n".join(output_lines + input_lines)
-
-    # ------------------------------------------------------------------
-    # Enumeration
-    # ------------------------------------------------------------------
 
     def refresh_devices(self) -> None:
         window = self._window
@@ -475,10 +467,6 @@ class DeviceController(QObject):
             # the refresh happens as soon as the window returns to idle.
             self.dirty = True
 
-    # ------------------------------------------------------------------
-    # Combo handlers
-    # ------------------------------------------------------------------
-
     def on_output_device_changed(self) -> None:
         window = self._window
         window.measure.stop_channel_balance()
@@ -558,10 +546,6 @@ class DeviceController(QObject):
                 return
         raise ValueError(f"Input channel unavailable: {requested}")
 
-    # ------------------------------------------------------------------
-    # Level monitor
-    # ------------------------------------------------------------------
-
     def stop_level_monitor(self) -> None:
         self.level_monitor.stop()
         self.dual_level_monitor.stop()
@@ -631,10 +615,6 @@ class DeviceController(QObject):
 
     def _on_level_error(self, message: str) -> None:
         self._window._statusbar.showMessage(message)
-
-    # ------------------------------------------------------------------
-    # Bluetooth Headphone Mode
-    # ------------------------------------------------------------------
 
     def on_bluetooth_mode_changed(self, _state: int) -> None:
         window = self._window
@@ -708,10 +688,6 @@ class DeviceController(QObject):
         window._bluetooth_mode_toggle.setChecked(enabled)
         window._bluetooth_mode_toggle.blockSignals(False)
         window._settings_widget.refresh_from_settings()
-
-    # ------------------------------------------------------------------
-    # Calibration and test level
-    # ------------------------------------------------------------------
 
     def calibrated_sensitivity(self) -> float | None:
         """Pa/FS for the selected input device, or None when uncalibrated.

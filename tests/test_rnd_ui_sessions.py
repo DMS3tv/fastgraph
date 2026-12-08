@@ -68,7 +68,7 @@ def test_rnd_selected_item_photo_panel_tracks_measurement_photos(make_main_windo
 
     assert window._rnd_widget._photo_count.text() == "Photos (1)"
     assert window._rnd_widget._capture_photo_btn.isEnabled()
-    assert window._rnd_widget._photo_strip_layout.count() == 2  # thumbnail + stretch
+    assert window._rnd_widget._photo_strip_layout.count() == 2
 
 
 def test_rnd_fail_review_does_not_keep(make_main_window) -> None:

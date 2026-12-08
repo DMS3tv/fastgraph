@@ -6,8 +6,7 @@ Owner of the sweep worker thread.
 touches ``sounddevice``; it only owns a :class:`~dms.audio_engine.SweepWorker`
 running inside a ``QThread`` and re-emits that worker's five signals.
 
-Two review findings are closed here (``FASTGRAPH_REVIEW_2026-09-08.md``
-section B):
+Two review findings are closed here:
 
 - **B1** — :meth:`SweepRunner.shutdown` aborts *and waits*, so ``closeEvent``
   can no longer tear the window down while ``sd.playrec`` is live.
@@ -78,18 +77,10 @@ class SweepRunner(QObject):
         self._thread: _SweepThread | None = None
         self._worker: Any = None
 
-    # ------------------------------------------------------------------
-    # Queries
-    # ------------------------------------------------------------------
-
     def is_running(self) -> bool:
         """Whether a sweep thread is currently executing."""
         thread = self._thread
         return thread is not None and thread.isRunning()
-
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
 
     def start(
         self,
@@ -146,10 +137,6 @@ class SweepRunner(QObject):
         running" and PortAudio crashes at exit.
         """
         self._release(wait_ms=self._wait_ms)
-
-    # ------------------------------------------------------------------
-    # Internals
-    # ------------------------------------------------------------------
 
     def _request_abort(self) -> None:
         thread = self._thread

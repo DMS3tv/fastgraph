@@ -197,8 +197,6 @@ class PresentWindow(QMainWindow):
         if not isinstance(QApplication.focusWidget(), _EDITORS):
             action()
 
-    # Actions ------------------------------------------------------------
-
     def set_mode(self, mode: str) -> None:
         self.overlay.set_mode(mode)
         for name, button in self._mode_buttons.items():

@@ -30,7 +30,14 @@ from PyQt6.QtWidgets import (
 )
 
 from dms import branding
-from dms.curator.export_image import export_graph_image
+from dms.curator.export_image import (
+    DEFAULT_EXPORT_SIZE,
+    EXPORT_SIZES,
+    MAX_EXPORT_WEIGHT,
+    MIN_EXPORT_WEIGHT,
+    ExportStyle,
+    export_graph_image,
+)
 from dms.curator.metadata import automatic_export_values, metadata_has_identity
 from dms.curator.models import CurveData, ExportText, GraphState, LayerState, PreferenceBounds
 from dms.curator.parser import load_preference_bounds, parse_measurement_txt
@@ -395,7 +402,7 @@ class CuratorWidget(QWidget):
         if not self._custom_background:
             self._state.background = colors_for(theme, brand_mode=self._brand_mode)["plot_bg"]
         self._graph.apply_theme(theme, brand_mode=self._brand_mode)
-        self._export_btn.setText("Export 4K PNG..." if self._brand_mode else "Export 1080p PNG...")
+        self._sync_export_rows_to_brand_mode()
         self._poster_section.setVisible(self._brand_mode and not self._present)
         self._graph_stage.set_brand_mode(self._brand_mode)
         if self._brand_mode:
@@ -683,19 +690,26 @@ class CuratorWidget(QWidget):
         if output.suffix.lower() != ".png":
             output = output.with_suffix(".png")
         self._on_export_text_changed()
+        size, style = self._export_request()
         brand = branding.active() if self._brand_mode else None
         if brand is not None:
-            warnings = brand.export_warnings(self._state, brand.poster_size)
+            warnings = brand.export_warnings(self._state, size)
             if warnings:
                 logger.warning(
                     f"{brand.short_label} export text is below the preferred readable size",
                     extra={"source": "curator", "details": {"warnings": warnings}},
                 )
                 self._show_status(f"{brand.short_label} export has a text-size warning.")
-            export_graph_image(self._state, output, size=brand.poster_size, brand_mode=True)
+            export_graph_image(self._state, output, size=size, brand_mode=True)
         else:
-            export_graph_image(self._state, output, size=(1920, 1080), theme=self._theme)
-        self._show_status(f"Exported Curator PNG: {output}")
+            export_graph_image(
+                self._state,
+                output,
+                size=size,
+                theme=self._theme,
+                style=style,
+            )
+        self._show_status(f"Exported Curator PNG ({size[0]}\u00d7{size[1]}): {output}")
         logger.info("PNG exported", extra={"source": "curator", "details": {"path": str(output)}})
         return output
 
@@ -853,6 +867,8 @@ class CuratorWidget(QWidget):
         self._export_btn.setObjectName("exportButton")
         self._export_btn.clicked.connect(self._choose_export_path)
         view_form.addRow("Export", self._export_btn)
+        self._export_form = view_form
+        self._build_export_rows(view_form)
         if self._present:
             view_form.setRowVisible(self._export_btn, False)
         self._view_section, self._view_section_toggle = self._make_collapsible_section(
@@ -860,6 +876,125 @@ class CuratorWidget(QWidget):
             view_box,
         )
         layout.addWidget(self._view_section, 0)
+
+    def _build_export_rows(self, view_form: QFormLayout) -> None:
+        """Canvas size and the two export weights, under the Export button."""
+        self._export_size_combo = QComboBox()
+        for index, (label, size) in enumerate(EXPORT_SIZES):
+            self._export_size_combo.addItem(f"{label}  {size[0]}\u00d7{size[1]}", index)
+        self._export_size_combo.setToolTip(
+            "Pixel size of the exported PNG. The layout is the same at every "
+            "size; a larger canvas simply has more pixels."
+        )
+        self._plain_export_size = DEFAULT_EXPORT_SIZE
+        self._select_export_size(DEFAULT_EXPORT_SIZE)
+        self._export_size_combo.currentIndexChanged.connect(self._on_export_options_changed)
+        self._export_size_row = view_form.rowCount()
+        view_form.addRow("Export size", self._export_size_combo)
+
+        self._export_trace_spin = QDoubleSpinBox()
+        self._export_trace_spin.setRange(MIN_EXPORT_WEIGHT, MAX_EXPORT_WEIGHT)
+        self._export_trace_spin.setSingleStep(0.25)
+        self._export_trace_spin.setDecimals(2)
+        self._export_trace_spin.setValue(1.0)
+        self._export_trace_spin.setSuffix("\u00d7")
+        self._export_trace_spin.setToolTip(
+            "Thickness of the measured curves in the export only. "
+            "The plot, its axes and the data are untouched."
+        )
+        self._export_trace_spin.valueChanged.connect(self._on_export_options_changed)
+        view_form.addRow("Trace width", self._export_trace_spin)
+
+        self._export_text_spin = QDoubleSpinBox()
+        self._export_text_spin.setRange(MIN_EXPORT_WEIGHT, MAX_EXPORT_WEIGHT)
+        self._export_text_spin.setSingleStep(0.25)
+        self._export_text_spin.setDecimals(2)
+        self._export_text_spin.setValue(1.0)
+        self._export_text_spin.setSuffix("\u00d7")
+        self._export_text_spin.setToolTip(
+            "Size of the titles, tick labels, legend and footer in the export "
+            "only. The plot, its axes and the data are untouched."
+        )
+        self._export_text_spin.valueChanged.connect(self._on_export_options_changed)
+        view_form.addRow("Text size", self._export_text_spin)
+
+    def _select_export_size(self, size: tuple[int, int]) -> None:
+        index = next(
+            (
+                position
+                for position, (_label, candidate) in enumerate(EXPORT_SIZES)
+                if candidate == tuple(size)
+            ),
+            -1,
+        )
+        if index >= 0:
+            self._export_size_combo.setCurrentIndex(index)
+
+    def _export_size(self) -> tuple[int, int]:
+        index = self._export_size_combo.currentData()
+        return EXPORT_SIZES[int(index) if index is not None else 0][1]
+
+    def _export_size_label(self, size: tuple[int, int] | None = None) -> str:
+        for label, candidate in EXPORT_SIZES:
+            if candidate == tuple(size or self._export_size()):
+                return label
+        width, height = size or self._export_size()
+        return f"{width}x{height}"
+
+    def _export_request(self) -> tuple[tuple[int, int], ExportStyle]:
+        """The canvas and weights one export will use.
+
+        A brand owns its poster canvas, so the size choices in the View section
+        are ignored while brand mode is on.
+        """
+        brand = branding.active() if self._brand_mode else None
+        if brand is not None:
+            return tuple(brand.poster_size), ExportStyle()
+        return self._export_size(), self.export_style()
+
+    def _update_export_button_label(self) -> None:
+        size, _style = self._export_request()
+        self._export_btn.setText(f"Export {self._export_size_label(size)} PNG...")
+
+    def export_style(self) -> ExportStyle:
+        """The trace and text weights chosen in the View section."""
+        return ExportStyle(
+            trace_width=float(self._export_trace_spin.value()),
+            text_size=float(self._export_text_spin.value()),
+        )
+
+    def _on_export_options_changed(self, _value: object = None) -> None:
+        if not self._brand_mode:
+            self._plain_export_size = self._export_size()
+        self._update_export_button_label()
+        logger.info(
+            "Export options changed",
+            extra={
+                "source": "curator",
+                "details": {
+                    "size": list(self._export_size()),
+                    "trace_width": float(self._export_trace_spin.value()),
+                    "text_size": float(self._export_text_spin.value()),
+                },
+            },
+        )
+
+    def _sync_export_rows_to_brand_mode(self) -> None:
+        """A brand draws its own poster, so its canvas and typography are fixed."""
+        brand = branding.active() if self._brand_mode else None
+        for widget in (self._export_size_combo, self._export_trace_spin, self._export_text_spin):
+            self._export_form.setRowVisible(widget, brand is None)
+        if brand is not None:
+            self._export_size_combo.setToolTip(
+                f"The branded poster sets its own {brand.poster_size[0]}"
+                f"\u00d7{brand.poster_size[1]} canvas."
+            )
+        else:
+            self._export_size_combo.setToolTip(
+                "Pixel size of the exported PNG. The layout is the same at "
+                "every size; a larger canvas simply has more pixels."
+            )
+        self._update_export_button_label()
 
     def _build_poster_section(self, layout: QVBoxLayout) -> None:
         brand = branding.active()
@@ -1760,7 +1895,11 @@ class CuratorWidget(QWidget):
 
     def _choose_export_path(self) -> None:
         self._on_export_text_changed()
-        default_name = "curator_export_4k.png" if self._brand_mode else "curator_export.png"
+        if self._brand_mode:
+            default_name = "curator_export_4k.png"
+        else:
+            width, height = self._export_request()[0]
+            default_name = f"curator_export_{width}x{height}.png"
         # A bare file name lets the native dialog open wherever it likes (the
         # root folder on macOS); start where the last export went, else home.
         start_dir = getattr(self, "_last_export_dir", None) or Path.home()

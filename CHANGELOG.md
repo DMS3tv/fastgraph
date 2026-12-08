@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Curator export at 4K, with export scaling.** The View section's **Export
+  size** picks HD, 1080p, 1440p or 4K. The poster is laid out once at
+  1920x1080 and scaled onto the canvas, so a larger PNG is the same graph with
+  more pixels rather than a re-flowed one. **Trace width** and **Text size**
+  then thicken the curves or enlarge the titles, tick labels, legend and footer
+  for the export only; the plot, its axes and the data never move. Label boxes
+  grow with the text, the footer steps down instead of being cut off, and a tick
+  label that would collide with its neighbour is dropped. A branded poster keeps
+  the canvas and typography its plugin sets, so these controls are hidden in
+  brand mode.
+
 - **Joel themes.** Two minimal monochrome themes, Joel (black on white) and
   Joel Dark (white on charcoal): Inter, square corners, no borders, soft grey
   controls and a solid ink Measure button.

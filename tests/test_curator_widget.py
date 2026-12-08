@@ -344,6 +344,45 @@ def test_export_button_lives_inside_view_box(make_curator, qapp) -> None:
     assert window._export_btn in window._view_box.findChildren(QPushButton)
 
 
+def test_export_options_default_to_the_reference_canvas_and_unit_weights(
+    make_curator, qapp
+) -> None:
+    from dms.curator.export_image import DEFAULT_EXPORT_SIZE, EXPORT_SIZES
+
+    window = make_curator()
+
+    assert window._export_size() == DEFAULT_EXPORT_SIZE
+    assert window._export_btn.text() == "Export 1080p PNG..."
+    assert window._export_trace_spin.value() == 1.0
+    assert window._export_text_spin.value() == 1.0
+    assert window.export_style().trace_width == 1.0
+    assert window.export_style().text_size == 1.0
+    # The size list is 16:9 throughout and includes a 4K step.
+    assert all(width * 9 == height * 16 for _label, (width, height) in EXPORT_SIZES)
+    assert (3840, 2160) in [size for _label, size in EXPORT_SIZES]
+
+
+def test_export_options_do_not_touch_the_live_graph(make_curator, qapp) -> None:
+    """The weights belong to the PNG only; the on-screen plot is unchanged."""
+    from dms.curator.export_image import EXPORT_SIZES
+
+    window = make_curator()
+    before = (window.graph_state.y_min, window.graph_state.y_max)
+    layers_before = [layer.id for layer in window.graph_state.layers]
+
+    four_k = next(
+        index for index, (_label, size) in enumerate(EXPORT_SIZES) if size == (3840, 2160)
+    )
+    window._export_size_combo.setCurrentIndex(four_k)
+    window._export_trace_spin.setValue(2.0)
+    window._export_text_spin.setValue(1.5)
+    qapp.processEvents()
+
+    assert (window.graph_state.y_min, window.graph_state.y_max) == before
+    assert [layer.id for layer in window.graph_state.layers] == layers_before
+    assert window._export_btn.text() == "Export 4K PNG..."
+
+
 def test_view_aspect_toggle_and_reset(make_curator, qapp) -> None:
     window = make_curator()
 

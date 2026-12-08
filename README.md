@@ -123,13 +123,34 @@ The **Curator** tab is a graph image generation tool. It imports and compares
 two-column frequency-response TXT files and six-column Fastgraph variation
 exports, with per-layer visibility, color, offset, and HRTF controls. It also
 supports combined variation layers, optional preference bounds, fixed graph
-presentation controls, and composed 1920x1080 PNG export. Curator state is kept
+presentation controls, and composed PNG export. Curator state is kept
 only for the current application launch.
 
 TXT files can also be dropped directly onto Curator. Its right-side layer list
 supports editable measurement names, while View provides fractional-octave
 smoothing and an optional color-keyed name legend shared by the preview and PNG
 export. Long export titles automatically shrink and elide to stay in frame.
+
+### Curator export size and scaling
+
+The View section's **Export size** picks the canvas: HD 1280x720, 1080p
+1920x1080 (the default), 1440p 2560x1440, or 4K 3840x2160. The poster is
+designed once at 1920x1080 and scaled onto the canvas, so a 4K PNG is the same
+layout with twice the pixels — sharper curves and text, not a re-flowed graph.
+The axis mapping, the plot rectangle and the data are identical at every size.
+
+Two weights adjust the PNG without touching the graph:
+
+| Control | Effect |
+|---|---|
+| **Trace width** | Thickness of the measured curves and their legend swatches, 0.50x to 4.00x |
+| **Text size** | Titles, tick labels, legend and footer, 0.50x to 4.00x |
+
+Both are export-only; the on-screen plot does not change. Label boxes grow with
+the text, a footer steps down rather than being cut off, and a tick label that
+would collide with its neighbour is dropped (at 2.5x and above "10k" goes) so a
+larger size stays readable. In brand mode the plugin draws its own poster, so
+these three controls are hidden and the poster keeps the size the plugin sets.
 
 The **Automation** tab shows live application, device, sweep, processing,
 Curator, automation, and timing diagnostics in the left console pane. The right

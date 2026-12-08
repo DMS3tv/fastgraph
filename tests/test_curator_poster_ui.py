@@ -38,20 +38,27 @@ def _metadata_curve(brand: str, model: str, rig: str = "B&K 5128") -> CurveData:
 
 
 def test_apply_theme_toggles_export_button_text_and_poster_group_visibility(
-    make_curator, qapp
+    make_curator, qapp, fake_brand
 ) -> None:
     window = make_curator()
     window.show()
     qapp.processEvents()
 
+    # The label follows the canvas the export will really use: the brand owns
+    # its own poster size, the standard export uses the size combo.
+    brand_label = window._export_size_label(tuple(fake_brand.poster_size))
+
     window.apply_theme(DARK, brand_mode=True)
     qapp.processEvents()
-    assert window._export_btn.text() == "Export 4K PNG..."
+    assert window._export_btn.text() == f"Export {brand_label} PNG..."
     assert window._poster_section.isVisible()
+    # A brand draws its own poster, so its canvas and weights are not choices.
+    assert not window._export_form.isRowVisible(window._export_size_row)
 
     window.apply_theme(DARK, brand_mode=False)
     qapp.processEvents()
     assert window._export_btn.text() == "Export 1080p PNG..."
+    assert window._export_form.isRowVisible(window._export_size_row)
     assert not window._poster_section.isVisible()
 
     window.close()
@@ -211,10 +218,11 @@ def test_export_png_uses_brand_size_and_brand_mode_flag(
     window = make_curator(brand_mode=True)
     captured: dict[str, object] = {}
 
-    def fake_export(state, path, size=(1920, 1080), *, brand_mode=False, theme="dark"):
+    def fake_export(state, path, size=(1920, 1080), *, brand_mode=False, theme="dark", style=None):
         captured["size"] = size
         captured["brand_mode"] = brand_mode
         captured["theme"] = theme
+        captured["style"] = style
 
     monkeypatch.setattr(curator_widget_module, "export_graph_image", fake_export)
 
@@ -231,10 +239,11 @@ def test_export_png_uses_1080p_size_without_brand_mode(
     window = make_curator(brand_mode=False)
     captured: dict[str, object] = {}
 
-    def fake_export(state, path, size=(1920, 1080), *, brand_mode=False, theme="dark"):
+    def fake_export(state, path, size=(1920, 1080), *, brand_mode=False, theme="dark", style=None):
         captured["size"] = size
         captured["brand_mode"] = brand_mode
         captured["theme"] = theme
+        captured["style"] = style
 
     monkeypatch.setattr(curator_widget_module, "export_graph_image", fake_export)
 
@@ -243,6 +252,37 @@ def test_export_png_uses_1080p_size_without_brand_mode(
     assert captured["size"] == (1920, 1080)
     assert captured["brand_mode"] is False
     assert captured["theme"] == "dark"
+    window.close()
+
+
+def test_export_png_uses_the_chosen_size_and_weights(
+    make_curator, qapp, tmp_path: Path, monkeypatch
+) -> None:
+    """The View section's size and weights reach the renderer unchanged."""
+    from dms.curator.export_image import EXPORT_SIZES
+
+    window = make_curator(brand_mode=False)
+    captured: dict[str, object] = {}
+
+    def fake_export(state, path, size=(1920, 1080), *, brand_mode=False, theme="dark", style=None):
+        captured["size"] = size
+        captured["style"] = style
+
+    monkeypatch.setattr(curator_widget_module, "export_graph_image", fake_export)
+
+    four_k = next(
+        index for index, (_label, size) in enumerate(EXPORT_SIZES) if size == (3840, 2160)
+    )
+    window._export_size_combo.setCurrentIndex(four_k)
+    window._export_trace_spin.setValue(2.5)
+    window._export_text_spin.setValue(1.75)
+
+    window.export_png(tmp_path / "out.png")
+
+    assert captured["size"] == (3840, 2160)
+    assert captured["style"].trace_width == 2.5
+    assert captured["style"].text_size == 1.75
+    assert window._export_btn.text() == "Export 4K PNG..."
     window.close()
 
 

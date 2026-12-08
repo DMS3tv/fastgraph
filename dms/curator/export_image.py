@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -32,14 +33,110 @@ ASPECT_LOCK_DB_PER_DECADE = 25.0
 DITHER_FOOTER_HEIGHT = 78.0
 DITHER_FOOTER_HORIZONTAL_MARGIN = 40.0
 
+# The poster is designed once in these units and scaled to the requested
+# canvas, so a 4K PNG is the same layout with twice the pixels rather than a
+# re-flowed one.
+REFERENCE_WIDTH = 1920.0
+REFERENCE_HEIGHT = 1080.0
+
+# Canvas sizes the Curator offers. Every one is 16:9 like the reference.
+EXPORT_SIZES: tuple[tuple[str, tuple[int, int]], ...] = (
+    ("HD", (1280, 720)),
+    ("1080p", (1920, 1080)),
+    ("1440p", (2560, 1440)),
+    ("4K", (3840, 2160)),
+)
+DEFAULT_EXPORT_SIZE: tuple[int, int] = (1920, 1080)
+
+# Trace weight and text size are the only weights the export offers on top of
+# the canvas scale.
+MIN_EXPORT_WEIGHT = 0.5
+MAX_EXPORT_WEIGHT = 4.0
+
+# How far two tick labels may overlap before one is dropped. A few reference
+# pixels is the side bearing between glyphs, not a collision.
+TICK_LABEL_TOLERANCE = 6.0
+
+
+@dataclass(frozen=True)
+class ExportStyle:
+    """Extra weight on top of the canvas scale.
+
+    ``trace_width`` thickens the measurement curves and their legend swatches;
+    ``text_size`` enlarges the title, tick labels, legend and footer and the
+    boxes that hold them. Neither one moves the plot: the plot rectangle, the
+    axis mapping and the aspect lock come from the canvas size alone.
+    """
+
+    trace_width: float = 1.0
+    text_size: float = 1.0
+
+    def __post_init__(self) -> None:
+        for name in ("trace_width", "text_size"):
+            value = float(getattr(self, name))
+            if not MIN_EXPORT_WEIGHT <= value <= MAX_EXPORT_WEIGHT:
+                raise ValueError(
+                    f"{name} must be between {MIN_EXPORT_WEIGHT} and {MAX_EXPORT_WEIGHT}"
+                )
+
+    def stroke(self, base_width: float) -> float:
+        """Line width for a measurement trace at its default weight."""
+        return float(base_width) * self.trace_width
+
+    def font(
+        self,
+        family: str,
+        point_size: float,
+        weight: QFont.Weight = QFont.Weight.DemiBold,
+    ) -> QFont:
+        font = QFont(family)
+        font.setPointSizeF(max(1.0, float(point_size) * self.text_size))
+        font.setWeight(weight)
+        return font
+
+    def text_space(self, value: float) -> float:
+        """A padding or box dimension that should grow with the text."""
+        return float(value) * self.text_size
+
+    def exact_font(
+        self,
+        family: str,
+        point_size: float,
+        weight: QFont.Weight = QFont.Weight.DemiBold,
+    ) -> QFont:
+        """A font at one exact point size, with the text knob already applied.
+
+        For the places that size their own text to fit a fixed band.
+        """
+        font = QFont(family)
+        font.setPointSizeF(max(1.0, float(point_size)))
+        font.setWeight(weight)
+        return font
+
+
+def export_canvas_scale(size: tuple[int, int]) -> float:
+    """Device pixels per reference unit for one canvas size.
+
+    The scale follows the width, so the poster always fills the canvas; a
+    canvas that is not 16:9 is simply taller or shorter in reference units.
+    """
+    return float(size[0]) / REFERENCE_WIDTH
+
+
+def reference_size(size: tuple[int, int]) -> tuple[float, float]:
+    """The reference-unit canvas that maps onto ``size``."""
+    scale = export_canvas_scale(size)
+    return (REFERENCE_WIDTH, float(size[1]) / scale)
+
 
 def export_graph_image(
     state: GraphState,
     output_path: str | Path,
-    size: tuple[int, int] = (1920, 1080),
+    size: tuple[int, int] = DEFAULT_EXPORT_SIZE,
     *,
     brand_mode: bool = False,
     theme: str = "dark",
+    style: ExportStyle | None = None,
 ) -> None:
     image = QImage(QSize(size[0], size[1]), QImage.Format.Format_ARGB32)
     image.fill(QColor(state.background))
@@ -49,9 +146,23 @@ def export_graph_image(
     try:
         brand = branding.active() if brand_mode else None
         if brand is not None:
+            # A brand lays its own poster out from the canvas size, so it is
+            # handed device coordinates untouched.
             brand.draw_poster(painter, state, size)
         else:
-            _draw_poster(painter, state, size, theme=normalize_theme(theme))
+            # Everything below draws in reference units and is scaled once,
+            # which keeps the layout identical at every canvas size.
+            scale = export_canvas_scale(size)
+            painter.save()
+            painter.scale(scale, scale)
+            _draw_poster(
+                painter,
+                state,
+                reference_size(size),
+                theme=normalize_theme(theme),
+                style=style or ExportStyle(),
+            )
+            painter.restore()
     finally:
         painter.end()
 
@@ -62,9 +173,10 @@ def export_graph_image(
 def _draw_poster(
     painter: QPainter,
     state: GraphState,
-    size: tuple[int, int],
+    size: tuple[float, float],
     *,
     theme: str,
+    style: ExportStyle,
 ) -> None:
     width, height = size
     graph_rect = QRectF(72, 150, width - 144, height - 280)
@@ -94,7 +206,7 @@ def _draw_poster(
         _draw_dither_strip(painter, QRectF(24, 116, width - 48, 14), tokens)
     elif dither:
         painter.fillRect(QRectF(0, 0, width, height), QColor(tokens.background))
-        _draw_dither_masthead(painter, text, width, tokens)
+        _draw_dither_masthead(painter, text, width, tokens, style)
     else:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(bg).lighter(118))
@@ -104,10 +216,14 @@ def _draw_poster(
         title_color = QColor(tokens.text if tokens.dark_bevel else "#FFFFFF") if classic else fg
         painter.setPen(title_color)
         title_rect = QRectF(44 if classic else 72, 18 if classic else 16, width - 280, 58)
-        title, title_font = fit_title(text.title.strip() or "Curator", title_rect.width())
+        title, title_font = fit_title(
+            text.title.strip() or "Curator",
+            title_rect.width(),
+            style=style,
+        )
         if classic:
             title_font.setFamily(tokens.typography.heading_family)
-            title_font.setPointSize(min(title_font.pointSize(), 36))
+            title_font.setPointSizeF(min(title_font.pointSizeF(), 36 * style.text_size))
         painter.setFont(title_font)
         painter.drawText(
             title_rect,
@@ -115,10 +231,9 @@ def _draw_poster(
             title,
         )
         painter.setFont(
-            QFont(
+            style.font(
                 tokens.typography.ui_family if classic else "Arial",
                 18 if classic else 20,
-                QFont.Weight.DemiBold,
             )
         )
         painter.setPen(QColor(tokens.text) if classic else accent)
@@ -158,6 +273,7 @@ def _draw_poster(
         QColor(tokens.plot_grid) if dither else muted,
         label_color=QColor(tokens.plot_fg) if dither else None,
         marker_color=QColor(tokens.plot_grid) if dither else None,
+        style=style,
     )
     painter.save()
     painter.setClipRect(plot_rect)
@@ -189,6 +305,7 @@ def _draw_poster(
             retro=tokens.retro_graph,
             trace_index=trace_index,
             trace_tokens=tokens,
+            style=style,
         )
     painter.restore()
     if state.show_layer_names:
@@ -201,36 +318,56 @@ def _draw_poster(
             surface_tokens=tokens if dither else None,
             trace_tokens=tokens,
             trace_indexes=visible_trace_indexes,
+            style=style,
         )
 
     if dither:
-        _draw_dither_footer(painter, text, width, height, tokens)
+        _draw_dither_footer(painter, text, width, height, tokens, style)
         return
 
-    footer_rect = QRectF(72, height - 88, width - 144, 58)
+    _draw_footer(
+        painter,
+        text,
+        QRectF(72, height - 88, width - 144, 58),
+        tokens,
+        classic=classic,
+        light_background=light_background,
+        style=style,
+    )
+
+
+def _draw_footer(
+    painter: QPainter,
+    text,
+    footer_rect: QRectF,
+    tokens: ThemeTokens,
+    *,
+    classic: bool,
+    light_background: bool,
+    style: ExportStyle,
+) -> None:
+    """The HRTF note and notes line under the graph."""
     if classic:
         painter.fillRect(footer_rect, QColor(tokens.control))
         _draw_classic_bevel(painter, footer_rect, tokens, recessed=True)
-    painter.setFont(
-        QFont(
-            tokens.typography.ui_family if classic or dither else "Arial",
-            17 if classic or dither else 18,
-            QFont.Weight.DemiBold,
-        )
-    )
-    painter.setPen(
-        QColor(tokens.text)
-        if classic or dither
-        else QColor("#3f4854" if light_background else "#cfd6df")
-    )
     footer = "    ".join(item for item in (text.hrtf_note.strip(), text.notes.strip()) if item)
+    footer_family = tokens.typography.ui_family if classic else "Arial"
+    # Start at the enlarged size and step down only as far as the default, so a
+    # long footer keeps today's behaviour and an enlarged one is never cut off.
+    default_size = float(17 if classic else 18)
+    footer_size = default_size * style.text_size
+    footer_font = style.exact_font(footer_family, footer_size)
+    while footer and footer_size > default_size:
+        if QFontMetrics(footer_font).horizontalAdvance(footer) <= footer_rect.width():
+            break
+        footer_size -= 0.5
+        footer_font = style.exact_font(footer_family, footer_size)
+    painter.setFont(footer_font)
+    painter.setPen(
+        QColor(tokens.text) if classic else QColor("#3f4854" if light_background else "#cfd6df")
+    )
     painter.drawText(
-        footer_rect.adjusted(
-            14 if classic or dither else 0,
-            0,
-            -14 if classic or dither else 0,
-            0,
-        ),
+        footer_rect.adjusted(14 if classic else 0, 0, -14 if classic else 0, 0),
         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
         footer,
     )
@@ -239,9 +376,10 @@ def _draw_poster(
 def _draw_dither_footer(
     painter: QPainter,
     text,
-    width: int,
-    height: int,
+    width: float,
+    height: float,
     tokens: ThemeTokens,
+    style: ExportStyle,
 ) -> None:
     footer_rect = QRectF(
         0,
@@ -263,7 +401,7 @@ def _draw_dither_footer(
     )
     font = QFont(tokens.typography.ui_family, 17, QFont.Weight.DemiBold)
     for point_size in range(17, 0, -1):
-        font.setPointSize(point_size)
+        font.setPointSizeF(max(1.0, point_size * style.text_size))
         if QFontMetrics(font).horizontalAdvance(footer) <= text_rect.width():
             break
 
@@ -290,7 +428,13 @@ def _draw_dither_strip(painter: QPainter, rect: QRectF, tokens: ThemeTokens) -> 
             painter.fillRect(QRectF(x, y, cell, cell), first if ((x + y) // cell) % 2 else second)
 
 
-def _draw_dither_masthead(painter: QPainter, text, width: int, tokens: ThemeTokens) -> None:
+def _draw_dither_masthead(
+    painter: QPainter,
+    text,
+    width: float,
+    tokens: ThemeTokens,
+    style: ExportStyle,
+) -> None:
     masthead = QRectF(0, 0, width, 118)
     painter.fillRect(masthead, QColor(tokens.text))
     knockout = QColor(tokens.background)
@@ -300,7 +444,7 @@ def _draw_dither_masthead(painter: QPainter, text, width: int, tokens: ThemeToke
     fixture_font = QFont(tokens.typography.ui_family, 20, QFont.Weight.DemiBold)
     if fixture_text:
         for size in range(20, 9, -1):
-            fixture_font.setPointSize(size)
+            fixture_font.setPointSizeF(max(1.0, size * style.text_size))
             if QFontMetrics(fixture_font).horizontalAdvance(fixture_text) <= fixture_limit - 24:
                 break
         fixture_width = min(
@@ -317,6 +461,7 @@ def _draw_dither_masthead(painter: QPainter, text, width: int, tokens: ThemeToke
         family=tokens.typography.heading_family,
         maximum_size=58,
         minimum_size=24,
+        style=style,
     )
     title_font.setCapitalization(QFont.Capitalization.AllUppercase)
     painter.setPen(knockout)
@@ -373,11 +518,15 @@ def fit_title(
     family: str = "Arial",
     maximum_size: int = 42,
     minimum_size: int = 24,
+    style: ExportStyle | None = None,
 ) -> tuple[str, QFont]:
     """Fit a single-line poster title, shrinking before eliding."""
+    style = style or ExportStyle()
     font = QFont(family, maximum_size, QFont.Weight.Black)
-    for size in range(maximum_size, minimum_size - 1, -1):
-        font.setPointSize(size)
+    for size in range(int(maximum_size), int(minimum_size) - 1, -1):
+        # The step stays one point in reference units, so the default style
+        # picks exactly the size it always picked.
+        font.setPointSizeF(size * style.text_size)
         if QFontMetrics(font).horizontalAdvance(text) <= max_width:
             return text, QFont(font)
     metrics = QFontMetrics(font)
@@ -394,23 +543,22 @@ def _draw_legend(
     surface_tokens: ThemeTokens | None = None,
     trace_tokens: ThemeTokens | None = None,
     trace_indexes: list[int] | None = None,
+    style: ExportStyle | None = None,
 ) -> None:
     if not layers:
         return
+    style = style or ExportStyle()
     shown = layers[:16]
     columns = 2 if len(shown) > 8 else 1
     rows = min(8, len(shown))
-    row_height = 26.0
-    font = QFont(
-        (
-            classic_tokens.typography.ui_family
-            if classic_tokens is not None
-            else surface_tokens.typography.ui_family
-            if surface_tokens is not None
-            else "Arial"
-        ),
+    row_height = style.text_space(26.0)
+    font = style.font(
+        classic_tokens.typography.ui_family
+        if classic_tokens is not None
+        else surface_tokens.typography.ui_family
+        if surface_tokens is not None
+        else "Arial",
         15,
-        QFont.Weight.DemiBold,
     )
     painter.setFont(font)
     metrics = QFontMetrics(font)
@@ -418,23 +566,32 @@ def _draw_legend(
     for column in range(columns):
         column_layers = shown[column * 8 : (column + 1) * 8]
         widest_label = max(metrics.horizontalAdvance(layer.name) for layer, _curve in column_layers)
-        column_widths.append(max(270.0, float(widest_label + 56)))
-    box_width = sum(column_widths) + 24.0
-    box_height = rows * row_height + 20.0 + (row_height if len(layers) > 16 else 0.0)
-    box = QRectF(rect.right() - box_width - 14, rect.top() + 14, box_width, box_height)
+        # The swatch, its gap and the column padding all grow with the text so
+        # a larger legend still fits its own box.
+        column_widths.append(max(style.text_space(270.0), style.text_space(56.0) + widest_label))
+    box_width = sum(column_widths) + style.text_space(24.0)
+    box_height = (
+        rows * row_height + style.text_space(20.0) + (row_height if len(layers) > 16 else 0.0)
+    )
+    box = QRectF(
+        rect.right() - box_width - style.text_space(14.0),
+        rect.top() + style.text_space(14.0),
+        box_width,
+        box_height,
+    )
     if classic_tokens is not None:
         painter.fillRect(box, QColor(classic_tokens.control))
         _draw_classic_bevel(painter, box, classic_tokens, recessed=False)
     elif surface_tokens is not None:
         painter.setPen(QPen(QColor(surface_tokens.border), 1))
         painter.setBrush(QColor(surface_tokens.panel))
-        painter.drawRoundedRect(box, 8, 8)
+        painter.drawRoundedRect(box, style.text_space(8.0), style.text_space(8.0))
     else:
         painter.setPen(QPen(QColor(95, 105, 120, 170), 1))
         painter.setBrush(
             QColor(245, 247, 250, 225) if light_background else QColor(20, 23, 29, 220)
         )
-        painter.drawRoundedRect(box, 6, 6)
+        painter.drawRoundedRect(box, style.text_space(6.0), style.text_space(6.0))
     text_color = QColor(
         classic_tokens.text
         if classic_tokens is not None
@@ -447,8 +604,8 @@ def _draw_legend(
         row = index % 8
         column_left = sum(column_widths[:column])
         column_width = column_widths[column]
-        x = box.left() + 12 + column_left
-        y = box.top() + 12 + row * row_height
+        x = box.left() + style.text_space(12.0) + column_left
+        y = box.top() + style.text_space(12.0) + row * row_height
         legend_color = (
             ensure_graph_color(layer.color, classic_tokens.control)
             if classic_tokens
@@ -456,17 +613,26 @@ def _draw_legend(
             if surface_tokens
             else QColor(layer.color)
         )
+        swatch_width = style.text_space(28.0)
         painter.setPen(
             stipple_trace_pen(
-                QPen(legend_color, 4),
+                QPen(legend_color, style.stroke(4.0)),
                 trace_indexes[index] if trace_indexes is not None else index,
                 trace_tokens or "dark",
             )
         )
-        painter.drawLine(QPointF(x, y + 10), QPointF(x + 28, y + 10))
+        painter.drawLine(
+            QPointF(x, y + style.text_space(10.0)),
+            QPointF(x + swatch_width, y + style.text_space(10.0)),
+        )
         painter.setPen(text_color)
         painter.drawText(
-            QRectF(x + 38, y, column_width - 50, row_height),
+            QRectF(
+                x + style.text_space(38.0),
+                y,
+                column_width - style.text_space(50.0),
+                row_height,
+            ),
             Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine,
             layer.name,
         )
@@ -479,7 +645,12 @@ def _draw_legend(
             else QColor("#5f6977" if light_background else "#8f98a8")
         )
         painter.drawText(
-            QRectF(box.left() + 12, box.bottom() - row_height - 5, box.width() - 24, row_height),
+            QRectF(
+                box.left() + style.text_space(12.0),
+                box.bottom() - row_height - style.text_space(5.0),
+                box.width() - style.text_space(24.0),
+                row_height,
+            ),
             Qt.AlignmentFlag.AlignVCenter,
             f"+{len(layers) - 16} more",
         )
@@ -494,9 +665,17 @@ def _draw_grid(
     *,
     label_color: QColor | None = None,
     marker_color: QColor | None = None,
+    style: ExportStyle | None = None,
 ) -> None:
-    painter.setFont(QFont("Arial", 15, QFont.Weight.DemiBold))
+    """Grid lines and tick labels; the styling knobs move the text only."""
+    style = style or ExportStyle()
+    font = style.font("Arial", 15)
+    painter.setFont(font)
+    metrics = QFontMetrics(font)
     labels = label_color or color
+    # A larger text size can make neighbouring labels touch. The grid lines and
+    # the plot never move; only a label that would collide is dropped.
+    drawn_frequency_right = -math.inf
     for freq, label in FREQUENCY_TICKS:
         x = _x_for_freq(rect, freq)
         marker = EXPORT_FREQUENCY_MARKERS.get(freq)
@@ -517,9 +696,22 @@ def _draw_grid(
         else:
             painter.setPen(QPen(QColor(marker[0], marker[1], marker[2], marker[3]), marker[4]))
         painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
+        text_width = float(metrics.horizontalAdvance(label))
+        if drawn_frequency_right - (x - text_width / 2.0) > TICK_LABEL_TOLERANCE:
+            continue
+        drawn_frequency_right = x + text_width / 2.0
         painter.setPen(labels)
+        # The label boxes grow with the text so a larger size is not clipped;
+        # they stay anchored to the tick, so the axis itself does not move.
+        label_width = style.text_space(56.0)
+        label_height = style.text_space(24.0)
         painter.drawText(
-            QRectF(x - 28, rect.bottom() + 10, 56, 24),
+            QRectF(
+                x - label_width / 2.0,
+                rect.bottom() + style.text_space(10.0),
+                label_width,
+                label_height,
+            ),
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
             label,
         )
@@ -527,12 +719,33 @@ def _draw_grid(
     step = 5.0
     start = math.ceil(y_min / step) * step
     y = start
+    drawn_amplitude_py: float | None = None
+    amplitude_box_height = style.text_space(22.0)
     while y <= y_max + 1e-9:
         py = _y_for_db(rect, y, y_min, y_max)
         painter.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 55), 1))
         painter.drawLine(QPointF(rect.left(), py), QPointF(rect.right(), py))
+        text = f"{y:g}"
+        # Amplitude labels are drawn from the bottom up, so the guard compares
+        # this label's lower edge with the previous label's upper edge.
+        if (
+            drawn_amplitude_py is not None
+            and py - drawn_amplitude_py + amplitude_box_height > TICK_LABEL_TOLERANCE
+        ):
+            y += step
+            continue
+        drawn_amplitude_py = py
         painter.setPen(labels)
-        painter.drawText(QRectF(rect.left() - 64, py - 11, 54, 22), f"{y:g}")
+        label_width = style.text_space(54.0)
+        painter.drawText(
+            QRectF(
+                rect.left() - style.text_space(10.0) - label_width,
+                py - amplitude_box_height / 2.0,
+                label_width,
+                amplitude_box_height,
+            ),
+            text,
+        )
         y += step
 
 
@@ -618,7 +831,9 @@ def _draw_curve_data(
     retro: bool = False,
     trace_index: int = 0,
     trace_tokens: ThemeTokens | None = None,
+    style: ExportStyle | None = None,
 ) -> None:
+    style = style or ExportStyle()
     if curve.kind == "fr" and curve.mag_db is not None:
         freqs = curve.freqs
         mag_db = curve.mag_db
@@ -629,7 +844,7 @@ def _draw_curve_data(
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(
             stipple_trace_pen(
-                QPen(color, 3),
+                QPen(color, style.stroke(3.0)),
                 trace_index,
                 trace_tokens or "dark",
             )
@@ -650,6 +865,7 @@ def _draw_curve_data(
             retro=retro,
             trace_index=trace_index,
             trace_tokens=trace_tokens,
+            style=style,
         )
 
 
@@ -664,7 +880,9 @@ def _draw_variation_band(
     retro: bool = False,
     trace_index: int = 0,
     trace_tokens: ThemeTokens | None = None,
+    style: ExportStyle | None = None,
 ) -> None:
+    style = style or ExportStyle()
     if curve.p10_db is None or curve.p25_db is None or curve.median_db is None:
         return
     if curve.p75_db is None or curve.p90_db is None:
@@ -694,7 +912,7 @@ def _draw_variation_band(
     _fill_between(painter, rect, freqs, p90, p10, color, 50, y_min, y_max)
     _fill_between(painter, rect, freqs, p75, p25, color, 85, y_min, y_max)
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.setPen(QPen(color, 3))
+    painter.setPen(QPen(color, style.stroke(3.0)))
     painter.drawPath(_curve_path(rect, freqs, median, y_min, y_max))
     painter.restore()
 

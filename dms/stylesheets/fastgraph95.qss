@@ -1,0 +1,235 @@
+
+    QWidget {
+        font-family: ${font_stack};
+        font-size: 12px;
+        border-radius: 0px;
+    }
+    QWidget[ditherSurface="true"] { background: transparent; border: none; }
+    QWidget[surfaceLevel="viewport"], QWidget[surfaceLevel="panel"],
+    QWidget[surfaceLevel="raised"] {
+        background-color: ${panel};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-radius: 0px;
+    }
+    QPushButton {
+        background-color: ${control};
+        color: ${text};
+        border: none;
+        border-radius: 0px;
+        padding: 4px 10px;
+        min-height: 24px;
+    }
+    QPushButton:hover { background-color: ${control_hover}; }
+    QPushButton:pressed { background-color: ${control}; padding: 5px 9px 3px 11px; }
+    QPushButton:disabled { color: ${disabled}; background-color: ${control}; }
+    QToolButton[menuButton="true"] {
+        background-color: ${control};
+        color: ${text};
+        border: none;
+        border-radius: 0px;
+        padding: 4px 10px;
+        min-height: 24px;
+    }
+    QToolButton[menuButton="true"]:hover { background-color: ${control_hover}; }
+    QToolButton[menuButton="true"]:disabled { color: ${disabled}; background-color: ${control}; }
+    QToolButton[menuButton="true"]::menu-indicator { image: none; width: 0px; }
+    QPushButton[measureSegment="true"] {
+        background-color: ${control};
+        color: ${muted};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-radius: 0px;
+        padding: 4px 10px;
+        min-height: 22px;
+    }
+    QPushButton[measureSegment="true"]:hover {
+        background-color: ${control_hover};
+        color: ${text};
+    }
+    QPushButton[measureSegment="true"]:focus {
+        border: 2px dotted ${accent};
+        color: ${text};
+    }
+    QPushButton[measureSegment="true"]:checked {
+        background-color: ${accent};
+        color: ${segment_text};
+        border-top: 2px solid #000000;
+        border-left: 2px solid #000000;
+        border-right: 2px solid ${highlight};
+        border-bottom: 2px solid ${highlight};
+    }
+    QPushButton[measureSegment="true"]:checked:hover {
+        border-color: ${segment_text};
+    }
+    QPushButton[measureSegment="true"]:checked:focus {
+        border: 2px dotted ${segment_text};
+    }
+    QPushButton[measureSegment="true"]:disabled {
+        background-color: ${alternate};
+        color: ${disabled};
+        border-color: ${border};
+    }
+    QPushButton[measureSegment="true"]:checked:disabled {
+        background-color: ${selected};
+        color: ${selection_text};
+        border: 2px dotted ${disabled};
+    }
+    QMessageBox, QInputDialog, QFileDialog, QDialog {
+        background-color: ${panel};
+        color: ${text};
+    }
+    QMessageBox QLabel, QInputDialog QLabel, QFileDialog QLabel,
+    QDialogButtonBox { background: transparent; color: ${text}; border: none; }
+    QDialogButtonBox QPushButton, QMessageBox QPushButton,
+    QInputDialog QPushButton, QFileDialog QPushButton {
+        background-color: ${control};
+        color: ${text};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-radius: 0px;
+        padding: 4px 12px;
+        min-width: 64px;
+        min-height: 22px;
+    }
+    QDialogButtonBox QPushButton:pressed, QMessageBox QPushButton:pressed,
+    QInputDialog QPushButton:pressed, QFileDialog QPushButton:pressed {
+        border-top: 2px solid #000000;
+        border-left: 2px solid #000000;
+        border-right: 2px solid ${highlight};
+        border-bottom: 2px solid ${highlight};
+        padding: 5px 11px 3px 13px;
+    }
+    QPushButton#btn_keep, QPushButton#btn_fail, QPushButton#btn_danger,
+    QPushButton#btn_start, QPushButton#btn_cancel, QPushButton#btn_export,
+    QPushButton#btn_upload, QPushButton#btn_update, QPushButton#btn_feedback {
+        background-color: ${control}; color: ${text}; border-radius: 0px;
+    }
+    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit, QPlainTextEdit,
+    QListWidget, QTreeWidget, QTableWidget, QKeySequenceEdit {
+        background-color: ${field_bg};
+        color: ${field_text};
+        border-top: 2px solid #000000;
+        border-left: 2px solid #000000;
+        border-right: 2px solid ${highlight};
+        border-bottom: 2px solid ${highlight};
+        border-radius: 0px;
+        selection-background-color: ${selected};
+        selection-color: ${selection_text};
+    }
+    QComboBox::drop-down {
+        width: 20px;
+        background: ${control};
+        border-left: 1px solid ${mid_edge};
+    }
+    QComboBox QAbstractItemView {
+        background: ${field_bg}; color: ${field_text};
+        border: 1px solid #000000;
+        selection-background-color: ${selected};
+        selection-color: ${selection_text};
+    }
+    QGroupBox {
+        background-color: ${panel};
+        border: 1px solid ${mid_edge};
+        border-radius: 0px;
+        margin-top: 14px;
+    }
+    QGroupBox::title {
+        color: ${text};
+        background-color: ${panel};
+        left: 8px;
+        padding: 0 4px;
+        font-family: 'MS Sans Serif', 'Tahoma', sans-serif;
+        font-size: 12px;
+        font-weight: normal;
+    }
+    QTabWidget::pane {
+        background: ${panel};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-radius: 0px;
+        top: -2px;
+    }
+    QTabBar::tab {
+        background: ${control};
+        color: ${text};
+        padding: 5px 14px;
+        margin-right: 1px;
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid ${mid_edge};
+        border-radius: 0px;
+    }
+    QTabBar::tab:hover { background: ${control_hover}; }
+    QTabBar::tab:selected {
+        background: ${panel};
+        color: ${text};
+        border-bottom: 2px solid ${panel};
+        padding-top: 6px;
+    }
+    QToolButton#section_toggle {
+        background-color: ${control}; color: ${text};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-radius: 0px;
+    }
+    QToolButton#section_toggle:hover,
+    QToolButton#section_toggle:checked { background-color: ${control_hover}; border-left: 2px solid ${highlight}; }
+    QCheckBox::indicator, QRadioButton::indicator {
+        width: 13px; height: 13px;
+        background: ${field_bg};
+        border-top: 1px solid #000000;
+        border-left: 1px solid #000000;
+        border-right: 1px solid ${highlight};
+        border-bottom: 1px solid ${highlight};
+        border-radius: 0px;
+    }
+    QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+        background: ${selected};
+        border: 2px solid ${highlight};
+    }
+    QScrollBar:vertical { width: 17px; margin: 17px 0 17px 0; background: ${alternate}; border-radius: 0px; }
+    QScrollBar:horizontal { height: 17px; margin: 0 17px 0 17px; background: ${alternate}; border-radius: 0px; }
+    QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
+        background: ${control};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-radius: 0px;
+    }
+    QScrollBar::add-line, QScrollBar::sub-line {
+        background: ${control};
+        border-top: 2px solid ${highlight};
+        border-left: 2px solid ${highlight};
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        width: 17px; height: 17px;
+    }
+    QScrollBar::add-page, QScrollBar::sub-page { background: ${alternate}; }
+    QHeaderView::section {
+        background: ${control}; color: ${text};
+        border-top: 1px solid ${highlight}; border-left: 1px solid ${highlight};
+        border-right: 1px solid #000000; border-bottom: 1px solid #000000;
+        padding: 3px;
+    }
+    QMenuBar, QMenu { background: ${panel}; color: ${text}; border: 1px solid #000000; }
+    QMenu::item:selected { background: ${selected}; color: ${selection_text}; }
+    QStatusBar {
+        background: ${panel};
+        color: ${text};
+        border-top: 2px solid ${highlight};
+    }
+    QToolTip { background: ${tooltip_bg}; color: ${text}; border: 1px solid #000000; }
+    

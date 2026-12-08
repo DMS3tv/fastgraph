@@ -1,0 +1,9 @@
+
+    QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+    QPlainTextEdit:focus, QListWidget:focus, QTreeWidget:focus {
+        border: 2px solid ${accent};
+    }
+    QTabBar::tab:selected { color: ${accent}; border-bottom-color: ${accent}; }
+    QMenu::item:selected { background: ${selected}; color: ${accent}; }
+    QLabel[tone="accent"], QLabel#label_channel_active { color: ${accent}; }
+    

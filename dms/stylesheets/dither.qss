@@ -1,0 +1,220 @@
+
+    QWidget[ditherSurface="true"] {
+        background: transparent;
+        border: 1px solid ${border};
+        border-radius: 0px;
+    }
+    QWidget[surfaceLevel="panel"] {
+        border: 1px solid ${border};
+        border-radius: 0px;
+    }
+    QWidget[surfaceLevel="viewport"], QWidget[surfaceLevel="raised"] {
+        border: 1px solid ${border};
+        border-radius: 0px;
+    }
+    QMainWindow, QDialog, QMessageBox, QInputDialog, QFileDialog {
+        background-color: ${window};
+        color: ${text};
+        border-radius: 0px;
+    }
+    QMessageBox QLabel, QInputDialog QLabel, QFileDialog QLabel,
+    QDialogButtonBox { background: transparent; color: ${text}; border: none; }
+    QPushButton, QDialogButtonBox QPushButton, QMessageBox QPushButton,
+    QInputDialog QPushButton, QFileDialog QPushButton {
+        background-color: ${control};
+        color: ${text};
+        border: 1px solid ${border};
+        border-radius: 0px;
+        padding: 6px 14px;
+    }
+    QPushButton:hover, QDialogButtonBox QPushButton:hover,
+    QMessageBox QPushButton:hover, QInputDialog QPushButton:hover,
+    QFileDialog QPushButton:hover {
+        background-color: ${control_hover};
+        border-color: ${text};
+    }
+    QPushButton:pressed, QDialogButtonBox QPushButton:pressed,
+    QMessageBox QPushButton:pressed, QInputDialog QPushButton:pressed,
+    QFileDialog QPushButton:pressed {
+        background-color: ${accent};
+        color: ${window};
+        border-color: ${accent};
+        padding: 6px 14px;
+    }
+    QPushButton:focus, QDialogButtonBox QPushButton:focus,
+    QMessageBox QPushButton:focus, QInputDialog QPushButton:focus,
+    QFileDialog QPushButton:focus { border: 2px solid ${accent}; }
+    QPushButton:disabled, QDialogButtonBox QPushButton:disabled,
+    QMessageBox QPushButton:disabled, QInputDialog QPushButton:disabled,
+    QFileDialog QPushButton:disabled {
+        background-color: ${alternate};
+        color: ${disabled};
+        border: 1px solid ${border};
+    }
+    QToolButton[menuButton="true"] {
+        background-color: ${control};
+        color: ${text};
+        border: 1px solid ${border};
+        border-radius: 0px;
+        padding: 6px 14px;
+    }
+    QToolButton[menuButton="true"]:hover {
+        background-color: ${control_hover};
+        border-color: ${text};
+    }
+    QToolButton[menuButton="true"]:disabled {
+        background-color: ${alternate};
+        color: ${disabled};
+        border: 1px solid ${border};
+    }
+    QToolButton[menuButton="true"]::menu-indicator { image: none; width: 0px; }
+    QPushButton[measureSegment="true"] {
+        background-color: ${control};
+        color: ${muted};
+        border: 1px solid ${border};
+        border-radius: 0px;
+        padding: 5px 12px;
+        min-height: 24px;
+        font-family: '${heading}', 'DIN Condensed', 'Oswald', 'Archivo Narrow',
+            'Arial Narrow', 'Avenir Next Condensed', 'Inter', sans-serif;
+        font-weight: 700;
+    }
+    QPushButton[measureSegment="true"]:hover {
+        background-color: ${control_hover};
+        color: ${text};
+        border-color: ${text};
+    }
+    QPushButton[measureSegment="true"]:focus {
+        background-color: ${control};
+        color: ${text};
+        border: 2px solid ${accent};
+    }
+    QPushButton[measureSegment="true"]:checked {
+        background-color: ${accent};
+        color: #000000;
+        border: 1px solid ${accent};
+    }
+    QPushButton[measureSegment="true"]:checked:hover {
+        border: 2px solid ${text};
+    }
+    QPushButton[measureSegment="true"]:checked:focus {
+        border: 2px solid ${text};
+    }
+    QPushButton[measureSegment="true"]:disabled {
+        background-color: ${alternate};
+        color: ${disabled};
+        border: 1px solid ${border};
+    }
+    QPushButton[measureSegment="true"]:checked:disabled {
+        background-color: ${selected};
+        color: ${muted};
+        border: 1px solid ${accent};
+    }
+    QWidget#tab_header_controls QPushButton { border-radius: 0px; }
+    QGroupBox {
+        background-color: ${panel};
+        border: 1px solid ${border};
+        border-radius: 0px;
+    }
+    QGroupBox::title {
+        background-color: ${panel};
+        color: ${text};
+        font-family: '${heading}', 'DIN Condensed', 'Oswald', 'Archivo Narrow',
+            'Arial Narrow', 'Avenir Next Condensed', 'Inter', sans-serif;
+        font-weight: 700;
+        left: 8px;
+        padding: 0 5px;
+    }
+    QTabWidget::pane {
+        background: ${viewport};
+        border: 1px solid ${border};
+        border-radius: 0px;
+        top: -1px;
+    }
+    QTabBar::tab {
+        background: ${alternate};
+        color: ${text};
+        border: 1px solid ${border};
+        border-radius: 0px;
+        margin-right: 1px;
+        padding: 7px 16px;
+    }
+    QTabBar::tab:hover { background: ${control}; border-color: ${text}; }
+    QTabBar::tab:selected {
+        background: ${accent};
+        color: ${window};
+        border: 1px solid ${accent};
+    }
+    QTabBar::tab:disabled {
+        background: ${alternate};
+        color: ${disabled};
+        border-color: ${border};
+    }
+    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit,
+    QTextEdit, QListWidget, QTreeWidget, QTableWidget, QKeySequenceEdit {
+        background-color: ${raised};
+        color: ${text};
+        border: 1px solid ${border};
+        border-radius: 0px;
+        selection-background-color: ${accent};
+        selection-color: ${window};
+    }
+    QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover,
+    QPlainTextEdit:hover, QTextEdit:hover, QListWidget:hover,
+    QTreeWidget:hover, QTableWidget:hover { border-color: ${text}; }
+    QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+    QPlainTextEdit:focus, QTextEdit:focus, QListWidget:focus,
+    QTreeWidget:focus, QTableWidget:focus, QKeySequenceEdit:focus {
+        border: 2px solid ${accent};
+    }
+    QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+    QDoubleSpinBox:disabled, QPlainTextEdit:disabled, QTextEdit:disabled,
+    QListWidget:disabled, QTreeWidget:disabled, QTableWidget:disabled {
+        background-color: ${alternate}; color: ${disabled};
+    }
+    QComboBox::drop-down {
+        background: ${control};
+        border-left: 1px solid ${border};
+        border-radius: 0px;
+    }
+    QComboBox QAbstractItemView {
+        background: ${raised}; color: ${text};
+        border: 1px solid ${border};
+        selection-background-color: ${accent};
+        selection-color: ${window};
+    }
+    QScrollBar:vertical {
+        width: 13px; margin: 0; background: ${alternate};
+        border: 1px solid ${border}; border-radius: 0px;
+    }
+    QScrollBar:horizontal {
+        height: 13px; margin: 0; background: ${alternate};
+        border: 1px solid ${border}; border-radius: 0px;
+    }
+    QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
+        min-width: 18px; min-height: 18px;
+        background: ${text};
+        border: 1px solid ${border};
+        border-radius: 0px;
+    }
+    QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {
+        background: ${accent};
+    }
+    QScrollBar::add-line, QScrollBar::sub-line {
+        width: 0px; height: 0px; background: transparent; border: none;
+    }
+    QScrollBar::add-page, QScrollBar::sub-page { background: ${alternate}; }
+    QMenuBar, QMenu {
+        background: ${panel}; color: ${text};
+        border: 1px solid ${border}; border-radius: 0px;
+    }
+    QMenuBar::item:selected, QMenu::item:selected {
+        background: ${accent}; color: ${window};
+    }
+    QMenu::item:disabled { color: ${disabled}; background: ${panel}; }
+    QToolTip {
+        background: ${text}; color: ${window};
+        border: 1px solid ${accent}; border-radius: 0px;
+        padding: 3px;
+    }
+    

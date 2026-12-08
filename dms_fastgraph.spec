@@ -22,6 +22,10 @@ BRAND_PLUGIN = os.environ.get("FASTGRAPH_BRAND_PLUGIN", "").strip()
 _brand_imports = collect_submodules(BRAND_PLUGIN) if BRAND_PLUGIN else []
 _brand_datas = collect_data_files(BRAND_PLUGIN) if BRAND_PLUGIN else []
 
+# dms/theme.py loads its CSS from dms/stylesheets/*.qss at runtime, so the
+# templates have to travel with the app rather than being compiled into it.
+_stylesheet_datas = collect_data_files("dms", includes=["stylesheets/*.qss"])
+
 # A generated runtime hook makes the chosen name (and brand plugin) visible to
 # the app itself (the window title reads it), without baking it into the
 # source tree.
@@ -42,7 +46,7 @@ a = Analysis(
     ["main.py"],
     pathex=[],
     binaries=[],
-    datas=[("HRTFs", "HRTFs"), ("Bounds", "Bounds"), *_brand_datas],
+    datas=[("HRTFs", "HRTFs"), ("Bounds", "Bounds"), *_stylesheet_datas, *_brand_datas],
     hiddenimports=["PyQt6.QtMultimedia", "PyQt6.QtMultimediaWidgets", *_brand_imports],
     hookspath=[],
     hooksconfig={},

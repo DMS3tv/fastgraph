@@ -170,7 +170,7 @@ class SquiglinkController(QObject):
                 else "ref_1khz",
             )
         except Exception as exc:
-            self._window._statusbar.showMessage(f"Upload to Squiglink failed: {exc}")
+            self._window.show_status(f"Upload to Squiglink failed: {exc}")
             self._log_exception("upload", "Squiglink upload failed", exc)
             QMessageBox.warning(
                 self._window, "Upload Failed", f"Upload to Squiglink failed.\n\n{exc}"
@@ -341,7 +341,7 @@ class SquiglinkController(QObject):
                 encrypt_credentials(context.get("username", ""), context.get("password", "")),
             )
         self._finish_squiglink_upload()
-        self._window._statusbar.showMessage("Upload to Squiglink completed successfully.")
+        self._window.show_status("Upload to Squiglink completed successfully.")
         logger.info(
             "Squiglink upload completed",
             extra={"source": "upload", "details": {"filename": filename}},
@@ -355,10 +355,10 @@ class SquiglinkController(QObject):
     def _on_squiglink_upload_failed(self, message: str) -> None:
         self._finish_squiglink_upload()
         if message.strip().lower().startswith("upload canceled"):
-            self._window._statusbar.showMessage("Upload to Squiglink canceled.")
+            self._window.show_status("Upload to Squiglink canceled.")
             logger.info("Squiglink upload canceled", extra={"source": "upload"})
             return
-        self._window._statusbar.showMessage(f"Upload to Squiglink failed: {message}")
+        self._window.show_status(f"Upload to Squiglink failed: {message}")
         logger.error(
             "Squiglink upload failed", extra={"source": "upload", "details": {"error": message}}
         )

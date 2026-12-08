@@ -80,7 +80,7 @@ class UpdateCheck(QObject):
         self._update_button.setVisible(True)
         summary_text = f" - {summary}" if summary else ""
         self._update_button.setToolTip(f"v{latest_version} is available{summary_text}")
-        self._window._statusbar.showMessage(
+        self._window.show_status(
             f"Update available: v{latest_version}. Click 'Update' to open release notes."
         )
         logger.info(

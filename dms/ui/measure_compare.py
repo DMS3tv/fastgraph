@@ -130,7 +130,7 @@ class MeasureCompare(QObject):
             logger.warning(warning, extra={"source": "measure"})
         self.sync_layers()
         self._window.measure.refresh()
-        self._window._statusbar.showMessage(f"Target loaded: {Path(path_str).name}")
+        self._window.show_status(f"Target loaded: {Path(path_str).name}")
         logger.info(
             "Target loaded", extra={"source": "measure", "details": {"path": str(path_str)}}
         )
@@ -144,7 +144,7 @@ class MeasureCompare(QObject):
             self._delta_view_action.setChecked(False)
         self.sync_layers()
         self._window.measure.refresh()
-        self._window._statusbar.showMessage("Target cleared.")
+        self._window.show_status("Target cleared.")
 
     def _on_delta_view_toggled(self, checked: bool) -> None:
         if checked and self._measure_target is None:
@@ -158,7 +158,7 @@ class MeasureCompare(QObject):
         self._settings.set("measure_delta_view", bool(checked))
         self.sync_layers()
         self._window.measure.refresh()
-        self._window._statusbar.showMessage("Delta view on." if checked else "Delta view off.")
+        self._window.show_status("Delta view on." if checked else "Delta view off.")
 
     def load_reference(self, requested_path: str | None = None) -> bool:
         if len(self._measure_reference_layers) >= _MAX_REFERENCE_LAYERS:
@@ -194,7 +194,7 @@ class MeasureCompare(QObject):
             return False
         self._measure_reference_layers.append(layer)
         self.sync_layers()
-        self._window._statusbar.showMessage(f"Reference added: {layer.name}")
+        self._window.show_status(f"Reference added: {layer.name}")
         logger.info(
             "Reference layer added", extra={"source": "measure", "details": {"path": str(path)}}
         )
@@ -203,7 +203,7 @@ class MeasureCompare(QObject):
     def clear_references(self) -> None:
         self._measure_reference_layers.clear()
         self.sync_layers()
-        self._window._statusbar.showMessage("Reference layers cleared.")
+        self._window.show_status("Reference layers cleared.")
 
     def _reference_colors(self) -> list[str]:
         """Trace colours for reference layers, never the average's own colour."""
@@ -301,14 +301,10 @@ class MeasureCompare(QObject):
     def open_eq_suggestion(self) -> None:
         average = self._window.measure.bottom_curve_for_display_and_export()
         if self._measure_target is None:
-            self._window._statusbar.showMessage(
-                "Load a target curve before asking for an EQ suggestion."
-            )
+            self._window.show_status("Load a target curve before asking for an EQ suggestion.")
             return
         if average is None:
-            self._window._statusbar.showMessage(
-                "No averaged measurement is available to fit an EQ against."
-            )
+            self._window.show_status("No averaged measurement is available to fit an EQ against.")
             return
         dialog = EqSuggestionDialog(
             average,

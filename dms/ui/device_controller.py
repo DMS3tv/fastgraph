@@ -189,16 +189,14 @@ class DeviceController(QObject):
                 window.measure_tab.out_dev_combo.setCurrentIndex(idx)
                 window._settings.set("output_device", self.current_output_device_setting())
                 if show_status:
-                    window._statusbar.showMessage(
+                    window.show_status(
                         "Matched Windows input/output to the same audio driver backend."
                     )
                 return
         window.measure_tab.out_dev_combo.setCurrentIndex(-1)
         window._settings.set("output_device", None)
         if show_status:
-            window._statusbar.showMessage(
-                "No matching Windows output backend found for the selected input."
-            )
+            window.show_status("No matching Windows output backend found for the selected input.")
 
     def sweep_latency_mode(self) -> str:
         settings = self._settings
@@ -343,13 +341,11 @@ class DeviceController(QObject):
         )
 
         if out_ambiguous or in_ambiguous:
-            window._statusbar.showMessage(
+            window.show_status(
                 "Saved audio device name is ambiguous. Select the desired host API once."
             )
         elif is_windows_audio_host() and preferred_hostapi is not None:
-            window._statusbar.showMessage(
-                "Windows audio set to matched driver backend for stable timing."
-            )
+            window.show_status("Windows audio set to matched driver backend for stable timing.")
 
         window.measure.state_changed.emit()
         self.start_level_monitor()
@@ -369,9 +365,9 @@ class DeviceController(QObject):
         current_in = self.current_input_device()
         current_ch = self.current_input_channel()
         if previous_out == current_out and previous_in == current_in and previous_ch == current_ch:
-            self._window._statusbar.showMessage("Audio devices refreshed.")
+            self._window.show_status("Audio devices refreshed.")
         else:
-            self._window._statusbar.showMessage("Audio devices refreshed; selection changed.")
+            self._window.show_status("Audio devices refreshed; selection changed.")
 
     def _refresh_channels(self, selected_ch: int | None = None) -> None:
         window = self._window
@@ -458,9 +454,7 @@ class DeviceController(QObject):
             window.measure.queue.state = QueueState.IDLE
             window.measure.update_queue_progress()
             window.measure.state_changed.emit()
-            window._statusbar.showMessage(
-                "Audio device change detected. Active measurement aborted safely."
-            )
+            window.show_status("Audio device change detected. Active measurement aborted safely.")
 
         if window.measure.queue.allows_device_reselect() and not window.rnd.sweep_active:
             self.refresh_devices()
@@ -481,7 +475,7 @@ class DeviceController(QObject):
             and self.current_input_device() is not None
             and not self.selected_audio_pair_is_compatible()
         ):
-            window._statusbar.showMessage("Windows input/output driver backends do not match.")
+            window.show_status("Windows input/output driver backends do not match.")
 
     def on_input_device_changed(self) -> None:
         window = self._window
@@ -498,11 +492,11 @@ class DeviceController(QObject):
         self._settings.set("windows_advanced_audio_drivers", enabled)
         self.refresh_devices()
         if enabled:
-            self._window._statusbar.showMessage(
+            self._window.show_status(
                 "Advanced Windows drivers visible. Keep input/output on the same backend."
             )
         else:
-            self._window._statusbar.showMessage(
+            self._window.show_status(
                 "Advanced Windows drivers hidden. Using the preferred matched backend."
             )
 
@@ -593,7 +587,7 @@ class DeviceController(QObject):
             )
             window.measure_tab.level_status_label.setText("RMS")
         except Exception as exc:
-            window._statusbar.showMessage(f"Level monitor start failed: {exc}")
+            window.show_status(f"Level monitor start failed: {exc}")
 
     def _on_level_update(self, dbfs: float) -> None:
         self.last_level_dbfs = float(dbfs)
@@ -616,7 +610,7 @@ class DeviceController(QObject):
         window.measure_tab.level_meter.set_level(self._displayed_level_dbfs)
 
     def _on_level_error(self, message: str) -> None:
-        self._window._statusbar.showMessage(message)
+        self._window.show_status(message)
 
     def on_bluetooth_mode_changed(self, _state: int) -> None:
         window = self._window
@@ -630,11 +624,11 @@ class DeviceController(QObject):
             return
         used_fallback = self._apply_standard_measurement_mode_settings()
         if used_fallback:
-            window._statusbar.showMessage(
+            window.show_status(
                 "Bluetooth headphone mode disabled. Restored standard measurement defaults."
             )
         else:
-            window._statusbar.showMessage(
+            window.show_status(
                 "Bluetooth headphone mode disabled. Restored standard measurement settings."
             )
 
@@ -651,7 +645,7 @@ class DeviceController(QObject):
         window._settings.update(updates)
         window._settings_widget.refresh_from_settings()
         if notify:
-            window._statusbar.showMessage(
+            window.show_status(
                 "Bluetooth mode applied: high latency, 512 buffer, and Bluetooth-safe timing thresholds."
             )
 
@@ -732,9 +726,7 @@ class DeviceController(QObject):
 
     def _on_calibration_done(self, device_name: str, sensitivity: float) -> None:
         label = self.current_input_device_label() or device_name
-        self._window._statusbar.showMessage(
-            f"Calibration saved for {label}: {sensitivity:.6f} Pa/FS"
-        )
+        self._window.show_status(f"Calibration saved for {label}: {sensitivity:.6f} Pa/FS")
 
     def open_test_level(self) -> None:
         window = self._window
@@ -777,7 +769,7 @@ class DeviceController(QObject):
             sd.play(noise, samplerate=fs, device=output_device, blocking=False)
         except Exception as exc:
             return f"Noise ping failed: {exc}"
-        self._window._statusbar.showMessage("Played test noise ping on selected output device.")
+        self._window.show_status("Played test noise ping on selected output device.")
         return None
 
     def _level_snapshot(self) -> tuple[float, float | None, str]:

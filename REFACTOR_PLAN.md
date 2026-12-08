@@ -58,31 +58,43 @@ file, which is why it has 87 commits against 33 for the next one.
 modules. Settings are effectively global, so a controller cannot be tested
 without a window and no caller can tell who last wrote a key.
 
-**Scope.** The 146 `self._window._settings` sites, plus `_statusbar` (82) where
-a phase-1b turns out to be needed.
+**Scope.** The exact count is **109** sites — 79 reads and 30 writes — across
+nine modules, not the 146 first estimated. The rest of the reach-through is
+`_statusbar` (66), `_rnd_widget` (58), `_session` (25), `_plots` (15).
 
 **Steps**
 
-1. Inventory every reach-through site and sort it: *trivial read*, *write*, or
-   *load-bearing* (something depends on the ordering). Record the counts here.
-2. Give each controller the settings object it needs at construction.
-3. Delete the reach-through, one module at a time, keeping each module's
-   commits green.
-4. Only then consider the import cycles: they are a symptom, and most should
+1. ~~Inventory every reach-through site and sort it.~~ Done: 109 settings
+   sites, 79 reads, 30 writes, none load-bearing — no site depended on write
+   ordering.
+2. ~~Give each controller the settings object it needs at construction.~~ Done
+   in `007ac8b`: nine constructors take `settings`, and `MainWindow` is the
+   only place any of them are built.
+3. ~~Delete the reach-through.~~ Done: no `self._window._settings` remains.
+4. **Next:** the status bar. 66 sites call `self._window._statusbar`, and
+   `MainWindow` exposes no public status method, so every one of them reaches
+   past a private. Add `MainWindow.show_status(message)` and route them
+   through it; `addPermanentWidget` is a different question and can stay.
+5. Only then reconsider the import cycles: they are a symptom, and most should
    disappear once the constructors stop demanding a window.
 
-**Acceptance.** No `self._window._settings` outside `main_window.py`; every
-controller constructible in a test without a `MainWindow`.
+**Acceptance.** No `self._window._settings` outside `main_window.py` —
+**met** — and every controller constructible in a test without a `MainWindow`
+— **not yet**; the controllers still take the window, they simply no longer
+mine it for settings.
 
-**Risk.** Low and mechanical. The danger is a silent behaviour change in a
-write path — the settings migration and coercion logic in `settings_manager.py`
-is where that would hide.
+**Risk.** Low and mechanical, and it stayed that way. One real bug came out of
+it: a greedy text replacement turned `self._window._settings_widget` into
+`self._settings_widget` in three files, which the suite caught immediately. The
+lesson for whoever does the next pass — **replace whole attribute names, not
+prefixes.**
 
-- [ ] inventory sorted
-- [ ] `curator` / `rnd` clear
-- [ ] `measure_*` clear
-- [ ] `squiglink`, `update_check`, `command_controller` clear
-- [ ] statusbar decided (inject, or leave and say why in an ADR)
+- [x] inventory sorted (109 sites, 79 reads, 30 writes)
+- [x] `measure_*` clear
+- [x] `squiglink`, `update_check`, `command_controller` clear
+- [x] `rnd` clear
+- [ ] statusbar: add a public `show_status()` and route the 66 sites through it
+- [ ] import cycles revisited once the constructors stop demanding a window
 
 ## Phase 2 — get the stylesheets out of Python
 

@@ -174,7 +174,7 @@ class MeasureController(QObject):
         self._window.devices.start_level_monitor()
         self.state_changed.emit()
         mode = "Two Channel" if enabled else "Single Channel"
-        self._window._statusbar.showMessage(f"Measure mode: {mode}.")
+        self._window.show_status(f"Measure mode: {mode}.")
 
     def channel_balance_mode_active(self) -> bool:
         balance_button = getattr(
@@ -273,7 +273,7 @@ class MeasureController(QObject):
         self._window._plots.two.set_balance_running(True)
         self._balance_ui_timer.start()
         thread.start()
-        self._window._statusbar.showMessage("Channel Balance generator started.")
+        self._window.show_status("Channel Balance generator started.")
 
     def stop_channel_balance(self, *_args) -> None:
         engine = self._balance_engine
@@ -302,7 +302,7 @@ class MeasureController(QObject):
 
     def _on_balance_error(self, message: str) -> None:
         logger.error(message, extra={"source": "channel_balance"})
-        self._window._statusbar.showMessage(message)
+        self._window.show_status(message)
         QMessageBox.warning(self._window, "Channel Balance Error", message)
 
     def on_balance_parameters_changed(
@@ -427,7 +427,7 @@ class MeasureController(QObject):
         # keyboard shortcut, the console and automations reach this method
         # directly; the guard must live here.
         if self.channel_balance_mode_active() or self.channel_balance_active:
-            self._window._statusbar.showMessage(
+            self._window.show_status(
                 "Start blocked: switch to Frequency Response and stop Channel Balance first."
             )
             return
@@ -446,7 +446,7 @@ class MeasureController(QObject):
                 "Windows Audio Driver Mismatch",
                 self._window.devices.windows_audio_pair_message(),
             )
-            self._window._statusbar.showMessage(
+            self._window.show_status(
                 "Queue start blocked: Windows input/output driver backends do not match."
             )
             return
@@ -480,9 +480,7 @@ class MeasureController(QObject):
                 QMessageBox.StandardButton.No,
             )
             if choice != QMessageBox.StandardButton.Yes:
-                self._window._statusbar.showMessage(
-                    "Queue start canceled due to high ambient level."
-                )
+                self._window.show_status("Queue start canceled due to high ambient level.")
                 return
 
         self.queue.target = int(self._window.measure_tab.queue_n_spin.value())
@@ -505,7 +503,7 @@ class MeasureController(QObject):
 
         self.queue.state = QueueState.QUEUE_RUNNING
         self.state_changed.emit()
-        self._window._statusbar.showMessage("Queue started.")
+        self._window.show_status("Queue started.")
         self.start_next_sweep()
 
     def start_next_sweep(self, *, second_stage: bool = False) -> None:
@@ -603,7 +601,7 @@ class MeasureController(QObject):
             return
 
         channel_text = f", channel {self.queue.stage}" if self.two_channel_enabled else ""
-        self._window._statusbar.showMessage(
+        self._window.show_status(
             f"Sweeping {self.queue.index + 1}/{self.queue.target}{channel_text} "
             f"(attempt {self.queue.attempts})..."
         )
@@ -669,9 +667,7 @@ class MeasureController(QObject):
                     self.queue.start_second_stage = True
                     self.queue.state = QueueState.QUEUE_RUNNING
                     self.state_changed.emit()
-                    self._window._statusbar.showMessage(
-                        "Channel 1/L complete. Starting channel 2/R."
-                    )
+                    self._window.show_status("Channel 1/L complete. Starting channel 2/R.")
                     return
                 if self.queue.stage != 2 or self.queue.pending_pair_first_raw is None:
                     raise ValueError("The first channel result is unavailable.")
@@ -712,9 +708,7 @@ class MeasureController(QObject):
                 self.queue.state = QueueState.PASS_FAIL
                 self.state_changed.emit()
                 self.curves_changed.emit(True)
-                self._window._statusbar.showMessage(
-                    "Two-channel pair complete. Waiting for review."
-                )
+                self._window.show_status("Two-channel pair complete. Waiting for review.")
                 QTimer.singleShot(0, self.show_pass_fail_dialog)
                 return
             if spl_offset is None:
@@ -776,7 +770,7 @@ class MeasureController(QObject):
                     )
                 else:
                     timing_msg = f" Sweep Quality: alignment {start_conf:.1f}, SNR {snr_db:.1f} dB."
-            self._window._statusbar.showMessage(f"Sweep complete. Waiting for review.{timing_msg}")
+            self._window.show_status(f"Sweep complete. Waiting for review.{timing_msg}")
             QTimer.singleShot(0, self.show_pass_fail_dialog)
         except Exception as exc:
             self.on_sweep_error(f"Processing error: {exc}")
@@ -839,7 +833,7 @@ class MeasureController(QObject):
                 QMessageBox.StandardButton.Yes,
             )
             if choice == QMessageBox.StandardButton.Yes:
-                self._window._statusbar.showMessage(
+                self._window.show_status(
                     f"{message} Retrying measurement {self.queue.index + 1} "
                     f"({self.queue.attempts}/{MAX_SWEEP_ATTEMPTS})..."
                 )
@@ -849,9 +843,7 @@ class MeasureController(QObject):
             cancel_reason = (
                 "two-channel pair retry" if retry_complete_pair else "timing-quality retry"
             )
-            self._window._statusbar.showMessage(
-                f"Queue canceled by user after {cancel_reason} prompt."
-            )
+            self._window.show_status(f"Queue canceled by user after {cancel_reason} prompt.")
             return
 
         dialog_message = message
@@ -869,7 +861,7 @@ class MeasureController(QObject):
         self.update_queue_progress()
         self.state_changed.emit()
         self._window.devices.start_level_monitor()
-        self._window._statusbar.showMessage(message)
+        self._window.show_status(message)
         QMessageBox.warning(self._window, "Sweep Error", dialog_message)
 
     def _on_sweep_thread_finished(self) -> None:
@@ -946,9 +938,7 @@ class MeasureController(QObject):
         self._window.measure_io.mark_dirty()
         match = self._window.measure_compare.target_match_message()
         if match:
-            self._window._statusbar.showMessage(
-                f"Kept {len(self.kept_curves)} measurement(s). {match}"
-            )
+            self._window.show_status(f"Kept {len(self.kept_curves)} measurement(s). {match}")
 
         if self.queue.index >= self.queue.target:
             self.finish_queue()
@@ -974,9 +964,7 @@ class MeasureController(QObject):
         self.queue.state = QueueState.QUEUE_RUNNING
         self.state_changed.emit()
         self.curves_changed.emit(False)
-        self._window._statusbar.showMessage(
-            f"Measurement {self.queue.index + 1} failed. Redoing same index."
-        )
+        self._window.show_status(f"Measurement {self.queue.index + 1} failed. Redoing same index.")
         self.start_next_sweep()
 
     def cancel_queue(self) -> None:
@@ -990,7 +978,7 @@ class MeasureController(QObject):
         self.curves_changed.emit(False)
         self.state_changed.emit()
         self._window.devices.start_level_monitor()
-        self._window._statusbar.showMessage("Queue canceled.")
+        self._window.show_status("Queue canceled.")
 
     def finish_queue(self) -> None:
         self.queue.reset()
@@ -999,9 +987,7 @@ class MeasureController(QObject):
         self.state_changed.emit()
         self._window.devices.start_level_monitor()
         match = self._window.measure_compare.target_match_message()
-        self._window._statusbar.showMessage(
-            f"Queue complete. {match}" if match else "Queue complete."
-        )
+        self._window.show_status(f"Queue complete. {match}" if match else "Queue complete.")
         self._window.commands.trigger("queue_complete")
 
     def update_queue_progress(self) -> None:
@@ -1418,7 +1404,7 @@ class MeasureController(QObject):
         if sensitivity is None:
             if not self.spl_uncalibrated_warned:
                 self.spl_uncalibrated_warned = True
-                self._window._statusbar.showMessage(
+                self._window.show_status(
                     "dB SPL needs a calibrated input device; showing 1 kHz "
                     "reference levels instead."
                 )
@@ -1471,19 +1457,19 @@ class MeasureController(QObject):
             )
             if choice != QMessageBox.StandardButton.Yes:
                 self.sync_level_mode_combo()
-                self._window._statusbar.showMessage("Level mode unchanged.")
+                self._window.show_status("Level mode unchanged.")
                 return
             self.discard_all_measurements()
         self._settings.set("measure_level_mode", chosen)
         self.spl_uncalibrated_warned = False
         self.sync_level_mode_combo()
         if chosen == "dbspl" and self._window.devices.calibrated_sensitivity() is None:
-            self._window._statusbar.showMessage(
+            self._window.show_status(
                 "dB SPL selected, but the input device is not calibrated; "
                 "curves stay at 1 kHz reference until it is."
             )
         else:
-            self._window._statusbar.showMessage(
+            self._window.show_status(
                 "Level mode: dB SPL." if chosen == "dbspl" else "Level mode: 1 kHz reference."
             )
         self.curves_changed.emit(False)
@@ -1496,7 +1482,7 @@ class MeasureController(QObject):
             self._sync_hrtf_ui()
             self.curves_changed.emit(False)
             self._window.measure_io.mark_dirty()
-            self._window._statusbar.showMessage("HRTF cleared.")
+            self._window.show_status("HRTF cleared.")
             return
 
         try:
@@ -1509,7 +1495,7 @@ class MeasureController(QObject):
             self.curves_changed.emit(False)
             self._window.measure_io.mark_dirty()
             kind = "population variation compensation" if self.hrtf.is_variation else "HRTF"
-            self._window._statusbar.showMessage(f"Loaded {kind}: {Path(path).name}")
+            self._window.show_status(f"Loaded {kind}: {Path(path).name}")
         except Exception as exc:
             QMessageBox.warning(self._window, "HRTF Load Error", str(exc))
             self.hrtf = None
@@ -1524,9 +1510,7 @@ class MeasureController(QObject):
                 "Single Channel Only",
                 "TXT drag-and-drop import is available only in Single Channel mode.",
             )
-            self._window._statusbar.showMessage(
-                "Measurement import blocked: Two Channel mode is active."
-            )
+            self._window.show_status("Measurement import blocked: Two Channel mode is active.")
             return
         if self.queue.state != QueueState.IDLE:
             QMessageBox.information(
@@ -1534,7 +1518,7 @@ class MeasureController(QObject):
                 "Busy",
                 "Measurement import is only available while idle.",
             )
-            self._window._statusbar.showMessage("Measurement import blocked: queue is active.")
+            self._window.show_status("Measurement import blocked: queue is active.")
             return
 
         loaded = 0
@@ -1564,7 +1548,7 @@ class MeasureController(QObject):
                 "Import Failed",
                 "No files were imported.\n\n" + "\n".join(failed[:8]),
             )
-            self._window._statusbar.showMessage("Measurement import failed.")
+            self._window.show_status("Measurement import failed.")
             return
 
         if failed:
@@ -1575,7 +1559,7 @@ class MeasureController(QObject):
                 + "\n".join(failed[:8]),
             )
 
-        self._window._statusbar.showMessage(
+        self._window.show_status(
             f"Measurement import complete: loaded {loaded}, failed {len(failed)}."
         )
 
@@ -1605,7 +1589,7 @@ class MeasureController(QObject):
                 self._window._settings_widget.refresh_from_settings()
 
         self.discard_all_measurements()
-        self._window._statusbar.showMessage("All measurements cleared.")
+        self._window.show_status("All measurements cleared.")
 
     def discard_all_measurements(self) -> None:
         """Drop every kept curve and reset the queue. No prompts, no guards.
@@ -1685,7 +1669,7 @@ class MeasureController(QObject):
         self.curves_changed.emit(False)
         self.state_changed.emit()
         self._window.measure_io.mark_dirty()
-        self._window._statusbar.showMessage("Last kept measurement removed.")
+        self._window.show_status("Last kept measurement removed.")
 
     def on_queue_level_changed(self, value: float) -> None:
         if hasattr(self._settings, "clear_session"):

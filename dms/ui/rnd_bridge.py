@@ -132,9 +132,7 @@ class RndBridge(QObject):
                 QMessageBox.StandardButton.No,
             )
             if choice != QMessageBox.StandardButton.Yes:
-                self._window._statusbar.showMessage(
-                    "R&D measurement canceled due to high ambient level."
-                )
+                self._window.show_status("R&D measurement canceled due to high ambient level.")
                 return
 
         self.sweep_active = True
@@ -212,7 +210,7 @@ class RndBridge(QObject):
                 "The previous sweep is still stopping. Wait a moment and try again."
             )
             return
-        self._window._statusbar.showMessage(
+        self._window.show_status(
             f"R&D sweep started (attempt {self._window.measure.queue.attempts})."
         )
         logger.info(
@@ -248,7 +246,7 @@ class RndBridge(QObject):
             self._window.measure.queue.state = QueueState.PASS_FAIL
             self._window.measure.state_changed.emit()
             self._window._rnd_widget.set_status("Sweep complete. Waiting for review.")
-            self._window._statusbar.showMessage("R&D sweep complete. Waiting for review.")
+            self._window.show_status("R&D sweep complete. Waiting for review.")
             QTimer.singleShot(0, self._show_rnd_review_dialog)
         except Exception as exc:
             self._on_rnd_sweep_error(f"Processing error: {exc}")
@@ -287,7 +285,7 @@ class RndBridge(QObject):
         self._window.measure.state_changed.emit()
         self._window.devices.start_level_monitor()
         self._window._rnd_widget.set_status("Ready")
-        self._window._statusbar.showMessage(message)
+        self._window.show_status(message)
         QMessageBox.warning(self._window, "R&D Sweep Error", message)
 
     def _show_rnd_review_dialog(self) -> None:
@@ -327,7 +325,7 @@ class RndBridge(QObject):
             self._window.measure.queue.pending_curve = None
             self._window.measure.queue.state = QueueState.IDLE
             self._window.measure.state_changed.emit()
-            self._window._statusbar.showMessage("R&D measurement rejected. Redoing...")
+            self._window.show_status("R&D measurement rejected. Redoing...")
             QTimer.singleShot(100, self.start_measurement)
             return
         if choice in {RnDReviewDialog.KEEP_NO_CHANGE, RnDReviewDialog.KEEP_CHANGE}:
@@ -377,7 +375,7 @@ class RndBridge(QObject):
         self._window.measure.state_changed.emit()
         self._window.devices.start_level_monitor()
         self._window._rnd_widget.set_status("Ready")
-        self._window._statusbar.showMessage(f"R&D measurement kept: {measurement.name}")
+        self._window.show_status(f"R&D measurement kept: {measurement.name}")
         logger.info(
             "R&D measurement kept",
             extra={"source": "rnd", "details": {"name": measurement.name, "status": change_status}},
@@ -396,7 +394,7 @@ class RndBridge(QObject):
         self._window.measure.state_changed.emit()
         self._window.devices.start_level_monitor()
         self._window._rnd_widget.set_status("Ready")
-        self._window._statusbar.showMessage("R&D measurement canceled.")
+        self._window.show_status("R&D measurement canceled.")
 
     def close_review_dialog(self) -> None:
         if self.review_dialog is None:
@@ -499,7 +497,7 @@ class RndBridge(QObject):
             normalize=False,
         )
         self._window._curator_widget.offset_layer_to_zero_at_1khz(layer)
-        self._window._statusbar.showMessage(f"Sent to Curator: {layer.name}")
+        self._window.show_status(f"Sent to Curator: {layer.name}")
         logger.info(
             "Measure view sent to Curator",
             extra={
@@ -652,7 +650,7 @@ class RndBridge(QObject):
             transfer_mode = "average"
 
         self._window._tabs.setCurrentWidget(self._window._rnd_widget)
-        self._window._statusbar.showMessage(
+        self._window.show_status(
             f"Sent to R&D: {transferred_name} ({transferred_count} measurement"
             f"{'s' if transferred_count != 1 else ''})"
         )
@@ -764,7 +762,7 @@ class RndBridge(QObject):
             normalize=False,
         )
         self._window._curator_widget.offset_layer_to_zero_at_1khz(layer)
-        self._window._statusbar.showMessage(f"Sent R&D item to Curator: {layer.name}")
+        self._window.show_status(f"Sent R&D item to Curator: {layer.name}")
         logger.info(
             "R&D item sent to Curator",
             extra={"source": "rnd", "details": {"name": layer.name, "kind": curve.kind}},
@@ -821,7 +819,7 @@ class RndBridge(QObject):
         )
         self._settings.set("export_directory", str(path.parent))
         self._window.measure_tab.export_dir_input.setText(str(path.parent))
-        self._window._statusbar.showMessage(f"Exported R&D measurement: {path}")
+        self._window.show_status(f"Exported R&D measurement: {path}")
         logger.info(
             "R&D measurement exported", extra={"source": "rnd", "details": {"path": str(path)}}
         )
@@ -880,7 +878,7 @@ class RndBridge(QObject):
         )
         self._settings.set("export_directory", str(path.parent))
         self._window.measure_tab.export_dir_input.setText(str(path.parent))
-        self._window._statusbar.showMessage(f"Exported R&D variation: {path}")
+        self._window.show_status(f"Exported R&D variation: {path}")
         logger.info(
             "R&D variation exported", extra={"source": "rnd", "details": {"path": str(path)}}
         )
@@ -910,7 +908,7 @@ class RndBridge(QObject):
         for measurement in measurements:
             path = Path(directory) / f"{self._safe_filename(measurement.name)}.txt"
             self._export_rnd_measurement(measurement, str(path))
-        self._window._statusbar.showMessage(f"Exported {len(measurements)} R&D measurements.")
+        self._window.show_status(f"Exported {len(measurements)} R&D measurements.")
 
     def _ensure_rnd_hrtfs_available(self, measurements: list[RnDMeasurement]) -> bool:
         missing = []
@@ -1068,7 +1066,7 @@ class RndBridge(QObject):
             return False
         self._settings.set("rnd_session_directory", str(path.parent))
         self._window._settings_widget.refresh_from_settings()
-        self._window._statusbar.showMessage(f"Saved R&D session: {path}")
+        self._window.show_status(f"Saved R&D session: {path}")
         logger.info("R&D session saved", extra={"source": "rnd", "details": {"path": str(path)}})
         self.dirty = False
         return True
@@ -1120,7 +1118,7 @@ class RndBridge(QObject):
             self.dirty = not self._window._rnd_widget.session.is_empty()
         self._settings.set("rnd_session_directory", str(Path(path_str).parent))
         self._window._settings_widget.refresh_from_settings()
-        self._window._statusbar.showMessage(f"Loaded R&D session: {path_str}")
+        self._window.show_status(f"Loaded R&D session: {path_str}")
         logger.info(
             "R&D session loaded",
             extra={"source": "rnd", "details": {"path": path_str, "mode": mode}},

@@ -163,7 +163,7 @@ class MeasureIO(QObject):
         window.measure.kept_pair_meta.clear()
         self.session_path = None
         self.clear_dirty()
-        window._statusbar.showMessage("New Measure session.")
+        window.show_status("New Measure session.")
         logger.info("New Measure session started", extra={"source": "measure"})
 
     def save_session(self, *, save_as: bool = False) -> bool:
@@ -209,7 +209,7 @@ class MeasureIO(QObject):
         window._settings.set("measure_session_directory", str(written.parent))
         window._settings_widget.refresh_from_settings()
         self.clear_dirty()
-        window._statusbar.showMessage(f"Saved Measure session: {written}")
+        window.show_status(f"Saved Measure session: {written}")
         logger.info(
             "Measure session saved", extra={"source": "measure", "details": {"path": str(written)}}
         )
@@ -261,7 +261,7 @@ class MeasureIO(QObject):
         window._settings.set("measure_session_directory", str(Path(path_str).parent))
         window._settings_widget.refresh_from_settings()
         self.clear_dirty()
-        window._statusbar.showMessage(f"Loaded Measure session: {path_str}")
+        window.show_status(f"Loaded Measure session: {path_str}")
         logger.info(
             "Measure session loaded",
             extra={"source": "measure", "details": {"path": str(path_str)}},
@@ -469,7 +469,7 @@ class MeasureIO(QObject):
                 self._restored_measure_candidate = None
 
     def _on_measure_recovery_failed(self, error: str) -> None:
-        self._window._statusbar.showMessage("Measure recovery save failed.")
+        self._window.show_status("Measure recovery save failed.")
         logger.error(
             "Measure recovery save failed", extra={"source": "measure", "details": {"error": error}}
         )
@@ -570,7 +570,7 @@ class MeasureIO(QObject):
                 if window.measure.spl_offset_db() is not None
                 else "ref_1khz",
             )
-            window._statusbar.showMessage(f"Exported average: {path}")
+            window.show_status(f"Exported average: {path}")
             logger.info(
                 "Average exported",
                 extra={
@@ -633,7 +633,7 @@ class MeasureIO(QObject):
                 if window.measure.spl_offset_db() is not None
                 else "ref_1khz",
             )
-            window._statusbar.showMessage(f"Exported variation: {path}")
+            window.show_status(f"Exported variation: {path}")
             logger.info(
                 "Variation exported",
                 extra={
@@ -870,7 +870,7 @@ class MeasureIO(QObject):
 
         window.measure_tab.export_dir_input.setText(str(directory))
         window._settings.set("export_directory", str(directory))
-        window._statusbar.showMessage(f"Exported all Measure files: {directory}")
+        window.show_status(f"Exported all Measure files: {directory}")
         logger.info(
             "Export All completed",
             extra={

@@ -258,6 +258,14 @@ class MainWindow(QMainWindow):
         self._statusbar.addPermanentWidget(self._feedback_btn)
         self.update_check = UpdateCheck(self, self._settings)
 
+    def show_status(self, message: str) -> None:
+        """Say something in the status bar.
+
+        The status bar is private to the window; controllers and tabs report
+        through this instead of reaching past it.
+        """
+        self._statusbar.showMessage(message)
+
     def open_present_window(self) -> PresentWindow:
         """Open the current Curator layers in a presentation window."""
         window = PresentWindow(self._settings, self._theme_controller)

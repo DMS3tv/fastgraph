@@ -35,6 +35,9 @@ has to be cleaned up.
   committing. The golden measurement test must not move.
 - No behaviour change in a structural phase. If a phase changes what the user
   sees, that is a bug in the phase, not a feature of it.
+- **Run the review below before committing a phase, not after.** Three bugs in
+  one day came from the editing tools rather than from the design, and every
+  one of them was caught by something other than confidence.
 - Never commit this file's private siblings: `AGENTS.md`, `CLAUDE.local.md`,
   `FASTGRAPH_SESSION_HANDOFF.md` are excluded on purpose. Check `git status`
   before `git add -A`.
@@ -202,6 +205,48 @@ the alignment test suite unchanged except for new unit tests.
 - [ ] golden export byte-identical
 
 ---
+
+## The review, to run after every phase
+
+A fresh set of eyes catches what the author cannot see. Whoever did the work
+should not be the one doing this pass — in practice that means a new session,
+with this file as the brief. Until then, run it yourself and be hostile.
+
+1. **Read the whole diff, not the summary.** The three bugs of 2026-12-08 were
+   all visible in the diff and none in the test result: a replacement that
+   mangled `_settings_widget`, a script that used stale line numbers and
+   deleted 1,300 lines, and a regex that made a property return itself.
+2. **Compare the renders.** `tools/render_tabs.py` writes offscreen pictures of
+   all four tabs in three themes. Render at the commit before the work, render
+   now, and compare pixel by pixel. A structural refactor that changes a
+   picture is a bug. This caught nothing on 2026-12-08 — all twelve renders
+   were identical — and it is the only check that sees the window.
+3. **Ask what the tests stopped asserting.** Moving an assertion to a new home
+   is fine; deleting one, or loosening it to make a move pass, is not. Say so
+   in the commit if either happened.
+4. **Check the widget tree, not just the pixels.** A nested container can look
+   identical in a render and still change how the window behaves at an odd
+   size or with a different font.
+5. **Grep for the old name.** A renamed or moved thing leaves references that
+   no test touches.
+
+### Review of the 2026-12-08 refactor
+
+Run over `88447b7..64b0f77`.
+
+- **Renders:** all twelve identical, pixel for pixel.
+- **Widget tree:** changed, and it matters — the photo header and the strip
+  used to be two direct children of the notes box; they are now nested inside
+  one extra widget. It renders identically at the size the tool uses. Whether
+  it behaves identically at an unusual size is **not established**.
+- **Tests:** two assertions in `test_rnd_ui_sessions.py` were repointed at the
+  photo panel. Same assertions, new home. That breaks the phase's own stated
+  criterion of "no test rewritten to accommodate the move", and the criterion
+  was the thing that was wrong, not the change.
+- **`RndBridge._widget`:** raises if it is touched before the tab exists. That
+  hazard is unchanged from before — the old code reached through the window on
+  every call too — so it is not a regression, but it is now in one place where
+  it can be fixed rather than fifty.
 
 ## What this work cost, and what it bought
 

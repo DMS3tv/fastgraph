@@ -11,14 +11,13 @@ from uuid import uuid4
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QImage, QPixmap
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QBoxLayout,
     QCheckBox,
     QComboBox,
-    QDialog,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
@@ -26,7 +25,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QScrollArea,
     QSizePolicy,
     QSplitter,
     QTextEdit,
@@ -67,7 +65,7 @@ from dms.theme import (
 from dms.ui.dual_plot_widget import _configure_plot_widget, _NoWheelPlotWidget
 from dms.ui.modern_button import ModernButton as QPushButton
 from dms.ui.modern_spinbox import ModernDoubleSpinBox as QDoubleSpinBox
-from dms.ui.rnd_photo_dialogs import CameraCaptureDialog, PhotoViewerDialog
+from dms.ui.rnd_photos_panel import RnDPhotosPanel
 from dms.ui.rounded_viewport import RoundedViewportFrame
 from dms.ui.theme_surface import DitherSurface
 from dms.ui.toggle_switch import ToggleSwitch
@@ -515,7 +513,7 @@ class RnDWidget(QWidget):
         self._input_channel_combo.setEnabled(not busy and self._input_channel_combo.count() > 0)
         for button in self._editing_buttons:
             button.setEnabled(not busy)
-        self._sync_photo_panel()
+        self._photos_panel.set_busy(busy)
 
     def add_measurement(self, measurement: RnDMeasurement) -> None:
         self.add_measurement_batch([measurement])
@@ -589,6 +587,14 @@ class RnDWidget(QWidget):
     def selected_id(self) -> str | None:
         item = self._tree.currentItem()
         return item.data(0, ROLE_ID) if item is not None else None
+
+    def _selected_photos(self) -> list | None:
+        """The photo list the panel edits: the selection's own, or nothing."""
+        if measurement := self.selected_measurement():
+            return measurement.photos
+        if group := self.selected_group():
+            return group.photos
+        return None
 
     def selected_group_measurements(self) -> list[RnDMeasurement]:
         group = self.selected_group()
@@ -880,32 +886,11 @@ class RnDWidget(QWidget):
         self._notes_edit.setMaximumHeight(110)
         self._notes_edit.textChanged.connect(self._save_selected_notes)
         detail_layout.addWidget(self._notes_edit)
-        photo_header = QHBoxLayout()
-        self._photo_count = QLabel("Photos (0)")
-        photo_header.addWidget(self._photo_count)
-        photo_header.addStretch(1)
-        self._capture_photo_btn = QPushButton("Capture...")
-        self._capture_photo_btn.setToolTip("Capture a photo from a webcam for the selected item")
-        self._capture_photo_btn.clicked.connect(self._capture_photo)
-        photo_header.addWidget(self._capture_photo_btn)
-        self._import_photo_btn = QPushButton("Import...")
-        self._import_photo_btn.setToolTip("Attach an existing image file to the selected item")
-        self._import_photo_btn.clicked.connect(self._import_photo)
-        photo_header.addWidget(self._import_photo_btn)
-        detail_layout.addLayout(photo_header)
-        photo_scroll = QScrollArea()
-        photo_scroll.setWidgetResizable(True)
-        photo_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        photo_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        photo_scroll.setMaximumHeight(92)
-        self._photo_strip = QWidget()
-        self._photo_strip.setProperty("layoutRole", "transparent")
-        self._photo_strip_layout = QHBoxLayout(self._photo_strip)
-        self._photo_strip_layout.setContentsMargins(2, 2, 2, 2)
-        self._photo_strip_layout.setSpacing(5)
-        self._photo_strip_layout.addStretch(1)
-        photo_scroll.setWidget(self._photo_strip)
-        detail_layout.addWidget(photo_scroll)
+        self._photos_panel = RnDPhotosPanel(
+            self.photo_store, self._selected_photos, self._notes_content
+        )
+        self._photos_panel.changed.connect(self.state_changed.emit)
+        detail_layout.addWidget(self._photos_panel)
         notes_layout.addWidget(self._notes_content)
         return notes_panel
 
@@ -1411,123 +1396,9 @@ class RnDWidget(QWidget):
                 self._notes_edit.clear()
                 self._name_edit.setEnabled(False)
                 self._notes_edit.setEnabled(False)
-            self._sync_photo_panel()
+            self._photos_panel.refresh()
         finally:
             self._syncing = False
-
-    def _selected_photos(self):
-        if measurement := self.selected_measurement():
-            return measurement.photos
-        if group := self.selected_group():
-            return group.photos
-        return None
-
-    def _sync_photo_panel(self) -> None:
-        if not hasattr(self, "_photo_strip_layout"):
-            return
-        photos = self._selected_photos()
-        enabled = photos is not None and not self._busy
-        self._capture_photo_btn.setEnabled(enabled)
-        self._import_photo_btn.setEnabled(enabled)
-        self._photo_count.setText(f"Photos ({len(photos or [])})")
-        while self._photo_strip_layout.count():
-            item = self._photo_strip_layout.takeAt(0)
-            if widget := item.widget():
-                widget.deleteLater()
-        if not photos:
-            empty = QLabel("Select an item and add a photo, or no photos attached")
-            empty.setProperty("tone", "muted")
-            self._photo_strip_layout.addWidget(empty)
-        else:
-            for photo in photos:
-                button = QPushButton()
-                button.setFixedSize(76, 76)
-                image = QImage(photo.runtime_path) if photo.runtime_path else QImage()
-                if image.isNull():
-                    button.setText("Missing\nphoto")
-                else:
-                    button.setIcon(
-                        QIcon(
-                            QPixmap.fromImage(image).scaled(
-                                68,
-                                68,
-                                Qt.AspectRatioMode.KeepAspectRatio,
-                                Qt.TransformationMode.SmoothTransformation,
-                            )
-                        )
-                    )
-                    button.setIconSize(QSize(68, 68))
-                button.setToolTip(photo.caption or photo.display_name)
-                button.setEnabled(not self._busy)
-                button.clicked.connect(
-                    lambda _checked=False, selected=photo: self._open_photo(selected)
-                )
-                self._photo_strip_layout.addWidget(button)
-        self._photo_strip_layout.addStretch(1)
-
-    def _capture_photo(self) -> None:
-        photos = self._selected_photos()
-        if photos is None:
-            return
-        dialog = CameraCaptureDialog(self)
-        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.image is None:
-            return
-        try:
-            photos.append(
-                self.photo_store.add_image(
-                    dialog.image, display_name="Webcam photo", caption=dialog.caption
-                )
-            )
-        except Exception as exc:
-            QMessageBox.warning(self, "Photo Capture Failed", str(exc))
-            return
-        self._sync_photo_panel()
-        self.state_changed.emit()
-
-    def _import_photo(self) -> None:
-        photos = self._selected_photos()
-        if photos is None:
-            return
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Import R&D Photo",
-            "",
-            "Image Files (*.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
-        )
-        if not path:
-            return
-        try:
-            photos.append(self.photo_store.import_file(path))
-        except Exception as exc:
-            QMessageBox.warning(self, "Photo Import Failed", str(exc))
-            return
-        self._sync_photo_panel()
-        self.state_changed.emit()
-
-    def _open_photo(self, photo) -> None:
-        photos = self._selected_photos()
-        if photos is None:
-            return
-        index = photos.index(photo)
-        entries = [
-            (
-                QImage(item.runtime_path) if item.runtime_path else None,
-                item.caption,
-                item.display_name,
-            )
-            for item in photos
-        ]
-        dialog = PhotoViewerDialog(entries, index, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        # Captions are applied first: removing one photo must not throw away
-        # the caption the user just typed on another.
-        for item, caption in zip(photos, dialog.captions):
-            item.caption = caption
-        if dialog.remove_requested and dialog.remove_index is not None:
-            photos.pop(dialog.remove_index)
-        self._sync_photo_panel()
-        self.state_changed.emit()
 
     def _save_selected_name(self) -> None:
         if self._syncing:

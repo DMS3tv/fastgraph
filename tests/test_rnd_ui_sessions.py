@@ -7,6 +7,7 @@ from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QDialog, QMessageBox
 
 import dms.ui.rnd_bridge as rnd_bridge_module
+import dms.ui.rnd_photos_panel as rnd_photos_panel_module
 import dms.ui.rnd_widget as rnd_widget_module
 from dms.measure_queue import QueueState
 from dms.rnd.models import RnDGroup
@@ -64,11 +65,12 @@ def test_rnd_selected_item_photo_panel_tracks_measurement_photos(make_main_windo
         QImage(100, 100, QImage.Format.Format_RGB32), display_name="Pads", caption="New pads"
     )
     measurement.photos.append(photo)
-    window._rnd_widget._sync_photo_panel()
+    panel = window._rnd_widget._photos_panel
+    panel.refresh()
 
-    assert window._rnd_widget._photo_count.text() == "Photos (1)"
-    assert window._rnd_widget._capture_photo_btn.isEnabled()
-    assert window._rnd_widget._photo_strip_layout.count() == 2
+    assert panel._photo_count.text() == "Photos (1)"
+    assert panel._capture_photo_btn.isEnabled()
+    assert panel._photo_strip_layout.count() == 2
 
 
 def test_rnd_fail_review_does_not_keep(make_main_window) -> None:
@@ -366,9 +368,9 @@ def test_rnd_photo_caption_survives_removing_another_photo(
         def exec(self):
             return QDialog.DialogCode.Accepted
 
-    monkeypatch.setattr(rnd_widget_module, "PhotoViewerDialog", RemovingViewer)
+    monkeypatch.setattr(rnd_photos_panel_module, "PhotoViewerDialog", RemovingViewer)
 
-    window._rnd_widget._open_photo(measurement.photos[0])
+    window._rnd_widget._photos_panel._open_photo(measurement.photos[0])
 
     assert [photo.caption for photo in measurement.photos] == ["kept caption"]
 

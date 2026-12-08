@@ -133,13 +133,15 @@ def test_rnd_group_variation_follows_group_viewport_visibility(make_main_window)
     assert calls[-1]["pinned_measurements"] == []
 
 
-def test_rnd_var_enabled_hides_traces_when_group_has_one_measurement(make_main_window) -> None:
+def test_rnd_var_enabled_shows_rows_when_band_cannot_form(make_main_window) -> None:
+    """Var on with one measurement: View 1 and View 2 both show the row."""
     window = make_main_window()
     measurement = rnd_measurement("m1", "Only")
+    measurement.pinned = True
     group = RnDGroup(
         id="g1",
         name="Prototype A",
-        visible=True,
+        pinned=True,
         variation_enabled=True,
         measurement_ids=["m1"],
     )
@@ -152,7 +154,9 @@ def test_rnd_var_enabled_hides_traces_when_group_has_one_measurement(make_main_w
     window._rnd_widget._redraw()
 
     assert calls[-1]["top_group_variations"] == []
-    assert calls[-1]["top_measurements"] == []
+    assert calls[-1]["bottom_group_variations"] == []
+    assert [item.name for item, _mag in calls[-1]["top_measurements"]] == ["Only"]
+    assert [item.name for item, _mag in calls[-1]["pinned_measurements"]] == ["Only"]
     assert (
         window._rnd_widget._status_label.text() == "Ready - Var needs 2 measurements: Prototype A"
     )

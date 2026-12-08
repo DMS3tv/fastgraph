@@ -1948,8 +1948,13 @@ class RnDWidget(QWidget):
                 )
                 if top_variation is not None:
                     top_variations.append((group, top_variation))
-                elif len(measurements) < 2:
-                    variation_needs_more.add(group.name)
+                else:
+                    # No band yet: View 1 still shows the rows the user ticked
+                    # instead of an empty viewport; the band replaces them once
+                    # it can form.
+                    if len(measurements) < 2:
+                        variation_needs_more.add(group.name)
+                    top.extend(group_top)
             if group.pinned and group.variation_enabled:
                 measurements = [
                     self._with_mag(measurement, self._display_mag(measurement, group))
@@ -1962,8 +1967,17 @@ class RnDWidget(QWidget):
                 if bottom_variation is not None:
                     bottom_variations.append((group, bottom_variation))
                     bottom_items.append(("variation", group, bottom_variation))
-                elif len(measurements) < 2:
-                    variation_needs_more.add(group.name)
+                else:
+                    # No band yet: View 2 still shows the rows the user ticked
+                    # instead of an empty viewport; the band replaces them once
+                    # it can form.
+                    if len(measurements) < 2:
+                        variation_needs_more.add(group.name)
+                    pinned.extend(group_pinned)
+                    bottom_items.extend(
+                        ("measurement", measurement, (measurement.freqs, mag))
+                        for measurement, mag in group_pinned
+                    )
             if not group.variation_enabled:
                 top.extend(group_top)
                 pinned.extend(group_pinned)

@@ -1,10 +1,21 @@
 # Refactor plan — living document
 
-**Status: ACTIVE.** Delete this file when every phase is done; see
+**Status: ACTIVE — Phases 1 and 2 done, Phase 3 partly done, Phase 4 not
+started.** Delete this file when every phase is done; see
 [Retirement](#retirement) for where the content goes first.
 
 Started 2026-12-08 at `main` = `88447b7`. Owner wants the UI layer's structure
 fixed, not rewritten. Pick up where the checklist stops.
+
+| Phase | State | Commit |
+|---|---|---|
+| 1 — settings and status injection | **done** | `007ac8b`, `0c572c8` |
+| 2 — stylesheets out of Python | **done** | `a199655` |
+| 3 — split `RnDWidget` | **partly done** | `f8cdbda` |
+| 4 — `measurement_alignment.py` | **not started** | — |
+
+Reach-through into another object's private members: **405 sites before this
+work, 153 now.**
 
 ---
 
@@ -75,13 +86,20 @@ nine modules, not the 146 first estimated. The rest of the reach-through is
    `MainWindow` exposes no public status method, so every one of them reaches
    past a private. Add `MainWindow.show_status(message)` and route them
    through it; `addPermanentWidget` is a different question and can stay.
-5. Only then reconsider the import cycles: they are a symptom, and most should
-   disappear once the constructors stop demanding a window.
+5. **The import cycles were a false alarm.** All nine are `if TYPE_CHECKING`
+   imports, so none of them executes at runtime; the static graph showed them
+   and the runtime never does. Nothing to fix, and nothing to do about them
+   here. What was real is the reach-through, which is what phases 1a and 1b
+   removed.
 
 **Acceptance.** No `self._window._settings` outside `main_window.py` —
 **met** — and every controller constructible in a test without a `MainWindow`
 — **not yet**; the controllers still take the window, they simply no longer
 mine it for settings.
+
+**Also done here:** 86 status-bar reports now go through
+`MainWindow.show_status()` instead of reaching past the private bar (`0c572c8`),
+and `RndBridge`'s 58 hops to the tab it drives are one named accessor (`f8cdbda`).
 
 **Risk.** Low and mechanical, and it stayed that way. One real bug came out of
 it: a greedy text replacement turned `self._window._settings_widget` into
@@ -106,15 +124,26 @@ diffs them, and they dominate the file.
 the token substitution. Watch `tests/test_theme.py`, which snapshots the
 generated sheet on purpose and must be re-pointed rather than weakened.
 
-**Acceptance.** `theme.py` under ~400 lines; the generated CSS byte-identical
-before and after; the theme snapshot test still meaningful.
+**Acceptance.** `theme.py` under ~400 lines — **not met, at 524**; the
+remaining lines are the token plumbing, not CSS. The generated CSS is
+byte-identical before and after — **met, all ten checked by hash**. The theme
+snapshot test still meaningful — **met, unchanged**.
 
-**Risk.** Low. Purely mechanical, and the snapshot test catches a mistake.
+**Risk.** Low, and it stayed low. `${name}` placeholders rather than
+`str.format`, because CSS is full of braces; `$` in the CSS is escaped before
+the placeholders are inserted, not after.
 
-- [ ] `.qss` files added
-- [ ] substitution path working for every theme
-- [ ] snapshot test re-pointed and passing
-- [ ] `theme.py` under 400 lines
+**Bundling verified for real.** The spec collects the templates, a Dev build was
+run, and all five `.qss` files are in the bundle at both `Contents/Frameworks/
+dms/stylesheets/` and `Contents/Resources/dms/stylesheets/`, so
+`Path(__file__).with_name("stylesheets")` resolves whichever the frozen app
+uses. `codesign --verify --deep` passed.
+
+- [x] `.qss` files added
+- [x] substitution path working for every theme
+- [x] snapshot test re-pointed and passing
+- [x] bundle verified to carry the templates
+- [ ] `theme.py` under 400 lines (524 today)
 
 ## Phase 3 — split `RnDWidget`
 
@@ -126,12 +155,25 @@ photo store and captions, group operations, the tree's drag-and-drop rules, and
 plotting. Each becomes its own module with the widget delegating.
 
 **Acceptance.** `RnDWidget` under 700 lines and under 40 methods; no test
-rewritten to accommodate the move.
+rewritten to accommodate the move. **Not met**: the class is 2,131 lines and
+the file 2,131 after the photo strip moved out to `dms/ui/rnd_photos_panel.py`
+(197 lines).
+
+**Why it stopped here.** The photo strip was the one seam that was clean by
+inspection: five methods, and nothing outside them touches that state. The
+rest of the class is one mass of signal wiring, and splitting it means deciding
+where panels end and the widget begins — a judgement about the window the user
+sees, which cannot be checked by a test. Doing that blind would produce a
+smaller file and a worse application.
+
+The seam that is left, and is worth doing: the `_build_*` methods are about 284
+lines of layout construction. They are mechanical, but they wire signals to the
+widget, so they want a panel class each rather than a builder function.
 
 **Risk.** Medium. Drag-and-drop and group nesting have known sharp edges that
 are already documented in code comments; read them first.
 
-- [ ] photos and captions extracted
+- [x] photos and captions extracted
 - [ ] group operations extracted
 - [ ] tree drag-and-drop rules extracted
 - [ ] plotting extracted
@@ -160,6 +202,17 @@ the alignment test suite unchanged except for new unit tests.
 - [ ] golden export byte-identical
 
 ---
+
+## What this work cost, and what it bought
+
+Four commits, `88447b7` to `f8cdbda`. Reach-through 405 to 153. `theme.py`
+1,021 to 524. `RnDWidget` 2,260 to 2,131 lines and 103 methods to 98.
+
+Three bugs came out of the tooling rather than the design, and all three were
+caught by the suite before anything was committed: a greedy text replacement
+that mangled `_settings_widget`, a script that used stale line numbers and
+deleted 1,300 lines, and a regex that rewrote a property into calling itself.
+**Check the diff, not just the test result.**
 
 ## Retirement
 

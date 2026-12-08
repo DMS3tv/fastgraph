@@ -21,13 +21,15 @@ from dms.version import __version__
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 
 class UpdateCheck(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         self._update_button = QPushButton("Update")
         self._update_button.setObjectName("btn_update")
         self._update_button.setVisible(False)
@@ -39,8 +41,8 @@ class UpdateCheck(QObject):
         self._update_check_thread: QThread | None = None
 
     def start(self) -> None:
-        enabled = bool(self._window._settings.get("update_check_enabled"))
-        feed_url = str(self._window._settings.get("update_feed_url") or "").strip()
+        enabled = bool(self._settings.get("update_check_enabled"))
+        feed_url = str(self._settings.get("update_feed_url") or "").strip()
         if not enabled or not feed_url:
             return
         if not is_allowed_feed_url(feed_url):

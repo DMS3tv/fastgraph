@@ -125,7 +125,7 @@ class MainWindow(QMainWindow):
         self._theme_controller.theme_changed.connect(self._on_theme_changed)
         self._theme_controller.brand_mode_changed.connect(self._on_brand_mode_changed)
         self._cal_store = CalibrationStore()
-        self.measure = MeasureController(self)
+        self.measure = MeasureController(self, settings)
         self.measure.state_changed.connect(self._apply_state_ui)
         self._console_events = ConsoleEventStore(
             parent=self,
@@ -134,18 +134,18 @@ class MainWindow(QMainWindow):
         install_console_handler(self._console_events)
         self._console_events.event_added.connect(self._on_console_event)
         self._report_settings_load_problems()
-        self.squiglink = SquiglinkController(self)
-        self.commands = CommandController(self)
+        self.squiglink = SquiglinkController(self, settings)
+        self.commands = CommandController(self, settings)
         self._keyboard_shortcuts: list[QShortcut] = []
-        self.measure_io = MeasureIO(self)
-        self.measure_compare = MeasureCompare(self)
-        self.devices = DeviceController(self)
+        self.measure_io = MeasureIO(self, settings)
+        self.measure_compare = MeasureCompare(self, settings)
+        self.devices = DeviceController(self, settings)
 
         self._refresh_window_title()
         self.setMinimumSize(1280, 700)
 
         self._build_ui()
-        self.rnd = RndBridge(self)
+        self.rnd = RndBridge(self, settings)
         self._configure_keyboard_shortcuts()
         self._on_theme_changed(self._theme_controller.theme, log=False)
         if bool(self._settings.get("bluetooth_headphone_mode")):
@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
         self._plots.balance_start_requested.connect(self.measure.start_channel_balance)
         self._plots.balance_stop_requested.connect(self.measure.stop_channel_balance)
         self._plots.balance_parameters_changed.connect(self.measure.on_balance_parameters_changed)
-        self.measure_tab = MeasureTab(self)
+        self.measure_tab = MeasureTab(self, self._settings)
         self._inputs_overlay_open = False
         QApplication.instance().installEventFilter(self)
         self.measure.refresh_hrtf_options()
@@ -256,7 +256,7 @@ class MainWindow(QMainWindow):
             )
         )
         self._statusbar.addPermanentWidget(self._feedback_btn)
-        self.update_check = UpdateCheck(self)
+        self.update_check = UpdateCheck(self, self._settings)
 
     def open_present_window(self) -> PresentWindow:
         """Open the current Curator layers in a presentation window."""

@@ -68,6 +68,7 @@ from dms.ui.sweep_runner import SweepRunner
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 _MEASUREMENT_F_MIN = F_LOW
@@ -99,9 +100,10 @@ class MeasureController(QObject):
     #: The curves to draw changed; True also draws the pending sweep.
     curves_changed = pyqtSignal(bool)
 
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         self.curves_changed.connect(self._redraw)
         settings = window._settings
         self.queue = MeasurementQueue(max_attempts=MAX_SWEEP_ATTEMPTS)
@@ -158,7 +160,7 @@ class MeasureController(QObject):
             self._window.measure_tab.measure_frequency_button.setChecked(True)
         self.two_channel_enabled = enabled
         self.queue.two_channel = enabled
-        self._window._settings.set("measure_two_channel_enabled", enabled)
+        self._settings.set("measure_two_channel_enabled", enabled)
         self._window._plots.set_two_channel_enabled(enabled)
         self._window.measure_tab.measure_submode_control.setVisible(enabled)
         self._window.measure_tab.sync_queue_bar_submode_width()
@@ -209,7 +211,7 @@ class MeasureController(QObject):
             float(self._window.measure_tab.queue_level_spin.value())
         )
         self._window._plots.two.set_frequency_limit(
-            frequency_limit(int(self._window._settings.get("sample_rate")))
+            frequency_limit(int(self._settings.get("sample_rate")))
         )
         if balance:
             self._window.devices.stop_level_monitor()
@@ -221,7 +223,7 @@ class MeasureController(QObject):
     def on_two_channel_bottom_mode_changed(self, _index: int) -> None:
         mode = str(self._window.measure_tab.bottom_layout_combo.currentData() or "combined")
         self.two_channel_bottom_mode = "separate" if mode == "separate" else "combined"
-        self._window._settings.set("measure_two_channel_bottom_mode", self.two_channel_bottom_mode)
+        self._settings.set("measure_two_channel_bottom_mode", self.two_channel_bottom_mode)
         self._window._plots.two.set_bottom_mode(self.two_channel_bottom_mode)
         self.curves_changed.emit(False)
 
@@ -260,8 +262,8 @@ class MeasureController(QObject):
             engine,
             input_device=input_device,
             output_device=output_device,
-            sample_rate=int(self._window._settings.get("sample_rate")),
-            block_size=int(self._window._settings.get("buffer_size")),
+            sample_rate=int(self._settings.get("sample_rate")),
+            block_size=int(self._settings.get("buffer_size")),
             latency=self._window.devices.sweep_latency_mode(),
         )
         thread.finished.connect(self._on_balance_thread_finished)
@@ -310,7 +312,7 @@ class MeasureController(QObject):
         self._balance_frequency = max(
             20.0,
             min(
-                frequency_limit(int(self._window._settings.get("sample_rate"))),
+                frequency_limit(int(self._settings.get("sample_rate"))),
                 float(frequency),
             ),
         )
@@ -331,7 +333,7 @@ class MeasureController(QObject):
         engine = self._balance_engine
         if engine is None:
             return
-        sample_rate = int(self._window._settings.get("sample_rate"))
+        sample_rate = int(self._settings.get("sample_rate"))
         sample_count = int(round(5.0 * sample_rate / max(20.0, self._balance_frequency)))
         sample_count = max(128, min(sample_count, int(0.25 * sample_rate)))
         left, right, left_db, right_db, delta_db = engine.snapshot(sample_count)
@@ -345,7 +347,7 @@ class MeasureController(QObject):
 
     def restore_hrtf_state(self) -> None:
         self.refresh_hrtf_options()
-        path = self._window._settings.get("hrtf_path")
+        path = self._settings.get("hrtf_path")
 
         if path:
             built_in_paths = self._built_in_hrtf_paths()
@@ -355,13 +357,13 @@ class MeasureController(QObject):
                 resolved_path = ""
             if resolved_path not in built_in_paths:
                 self.hrtf = None
-                self._window._settings.set("hrtf_path", None)
+                self._settings.set("hrtf_path", None)
             else:
                 try:
                     self.hrtf = HRTFCurve(path)
                 except Exception:
                     self.hrtf = None
-                    self._window._settings.set("hrtf_path", None)
+                    self._settings.set("hrtf_path", None)
 
         self._sync_hrtf_ui()
 
@@ -487,12 +489,12 @@ class MeasureController(QObject):
         self.queue.index = 0
         self.queue.attempts = 0
         overrides = (
-            self._window._settings.session_overrides()
-            if hasattr(self._window._settings, "session_overrides")
+            self._settings.session_overrides()
+            if hasattr(self._settings, "session_overrides")
             else {}
         )
         if "queue_count" not in overrides:
-            self._window._settings.set("queue_count", self.queue.target)
+            self._settings.set("queue_count", self.queue.target)
 
         self._window.measure_tab.queue_progress_bar.setRange(0, max(1, self.queue.target))
         self._window.measure_tab.queue_progress_bar.setValue(0)
@@ -552,8 +554,8 @@ class MeasureController(QObject):
         self.queue.last_diagnostics = None
 
         sweep = generate_log_sweep(
-            duration=float(self._window._settings.get("sweep_duration")),
-            fs=int(self._window._settings.get("sample_rate")),
+            duration=float(self._settings.get("sweep_duration")),
+            fs=int(self._settings.get("sample_rate")),
             f_low=_MEASUREMENT_F_MIN,
             f_high=_MEASUREMENT_F_MAX,
         )
@@ -577,23 +579,19 @@ class MeasureController(QObject):
             input_device_label=self._window.devices.current_input_device_label(),
             input_channel=input_channel,
             output_channel=output_channel,
-            fs=int(self._window._settings.get("sample_rate")),
-            buffer_size=int(self._window._settings.get("buffer_size")),
-            pre_silence=float(self._window._settings.get("pre_sweep_silence")),
-            post_silence=float(self._window._settings.get("post_sweep_silence")),
+            fs=int(self._settings.get("sample_rate")),
+            buffer_size=int(self._settings.get("buffer_size")),
+            pre_silence=float(self._settings.get("pre_sweep_silence")),
+            post_silence=float(self._settings.get("post_sweep_silence")),
             latency=self._window.devices.sweep_latency_mode(),
-            bluetooth_headphone_mode=bool(self._window._settings.get("bluetooth_headphone_mode")),
+            bluetooth_headphone_mode=bool(self._settings.get("bluetooth_headphone_mode")),
             start_alignment_confidence_min=float(
-                self._window._settings.get("start_alignment_confidence_min")
+                self._settings.get("start_alignment_confidence_min")
             ),
-            end_marker_confidence_min=float(
-                self._window._settings.get("end_marker_confidence_min")
-            ),
-            timing_drift_max_ms=float(self._window._settings.get("timing_drift_max_ms")),
-            sweep_noise_margin_min_db=float(
-                self._window._settings.get("sweep_noise_margin_min_db")
-            ),
-            snr_warn_db=float(self._window._settings.get("snr_warn_db")),
+            end_marker_confidence_min=float(self._settings.get("end_marker_confidence_min")),
+            timing_drift_max_ms=float(self._settings.get("timing_drift_max_ms")),
+            sweep_noise_margin_min_db=float(self._settings.get("sweep_noise_margin_min_db")),
+            snr_warn_db=float(self._settings.get("snr_warn_db")),
             failed_recording_dir=self.failed_recording_dir(),
             sweep_f_low=_MEASUREMENT_F_MIN,
             sweep_f_high=_MEASUREMENT_F_MAX,
@@ -617,8 +615,8 @@ class MeasureController(QObject):
                     "index": self.queue.index + 1,
                     "total": self.queue.target,
                     "attempt": self.queue.attempts,
-                    "sample_rate": int(self._window._settings.get("sample_rate")),
-                    "buffer_size": int(self._window._settings.get("buffer_size")),
+                    "sample_rate": int(self._settings.get("sample_rate")),
+                    "buffer_size": int(self._settings.get("buffer_size")),
                     "output_level_db": float(self._window.measure_tab.queue_level_spin.value()),
                     "input_channel": input_channel + 1,
                     "output_channel": (output_channel + 1) if output_channel is not None else None,
@@ -1366,7 +1364,7 @@ class MeasureController(QObject):
         return np.asarray(analysis.freqs), series
 
     def on_distortion_overlay_changed(self, *_args) -> None:
-        self._window._settings.set("measure_distortion_overlay", self._distortion_overlay_enabled())
+        self._settings.set("measure_distortion_overlay", self._distortion_overlay_enabled())
         self.curves_changed.emit(False)
 
     def analyze_sweep(
@@ -1380,7 +1378,7 @@ class MeasureController(QObject):
         logged and dropped, because a distortion overlay must never cost the
         operator a measurement.
         """
-        fs = int(self._window._settings.get("sample_rate"))
+        fs = int(self._settings.get("sample_rate"))
         freqs, mag_db = compute_frequency_response(
             recording=recording,
             sweep=sweep,
@@ -1405,7 +1403,7 @@ class MeasureController(QObject):
         return (freqs, mag_db), distortion
 
     def level_mode(self) -> str:
-        mode = str(self._window._settings.get("measure_level_mode") or "ref_1khz")
+        mode = str(self._settings.get("measure_level_mode") or "ref_1khz")
         return "dbspl" if mode == "dbspl" else "ref_1khz"
 
     def spl_offset_db(self) -> float | None:
@@ -1476,7 +1474,7 @@ class MeasureController(QObject):
                 self._window._statusbar.showMessage("Level mode unchanged.")
                 return
             self.discard_all_measurements()
-        self._window._settings.set("measure_level_mode", chosen)
+        self._settings.set("measure_level_mode", chosen)
         self.spl_uncalibrated_warned = False
         self.sync_level_mode_combo()
         if chosen == "dbspl" and self._window.devices.calibrated_sensitivity() is None:
@@ -1494,7 +1492,7 @@ class MeasureController(QObject):
         path = self._window.measure_tab.hrtf_combo.currentData()
         if not path:
             self.hrtf = None
-            self._window._settings.set("hrtf_path", None)
+            self._settings.set("hrtf_path", None)
             self._sync_hrtf_ui()
             self.curves_changed.emit(False)
             self._window.measure_io.mark_dirty()
@@ -1503,7 +1501,7 @@ class MeasureController(QObject):
 
         try:
             self.hrtf = HRTFCurve(path)
-            self._window._settings.set("hrtf_path", path)
+            self._settings.set("hrtf_path", path)
             self._sync_hrtf_ui()
             self._window.measure_tab.hrtf_toggle.setChecked(True)
             if self.hrtf.is_variation:
@@ -1515,7 +1513,7 @@ class MeasureController(QObject):
         except Exception as exc:
             QMessageBox.warning(self._window, "HRTF Load Error", str(exc))
             self.hrtf = None
-            self._window._settings.set("hrtf_path", None)
+            self._settings.set("hrtf_path", None)
             self._sync_hrtf_ui()
             self.curves_changed.emit(False)
 
@@ -1598,12 +1596,12 @@ class MeasureController(QObject):
         if not active_has_data:
             return
 
-        if bool(self._window._settings.get("confirm_clear_measurements")):
+        if bool(self._settings.get("confirm_clear_measurements")):
             confirmed, dont_show_again = self.confirm_clear_all()
             if not confirmed:
                 return
             if dont_show_again:
-                self._window._settings.set("confirm_clear_measurements", False)
+                self._settings.set("confirm_clear_measurements", False)
                 self._window._settings_widget.refresh_from_settings()
 
         self.discard_all_measurements()
@@ -1690,15 +1688,15 @@ class MeasureController(QObject):
         self._window._statusbar.showMessage("Last kept measurement removed.")
 
     def on_queue_level_changed(self, value: float) -> None:
-        if hasattr(self._window._settings, "clear_session"):
-            self._window._settings.clear_session("queue_output_level_db")
+        if hasattr(self._settings, "clear_session"):
+            self._settings.clear_session("queue_output_level_db")
         clamped = max(-120.0, min(0.0, float(value)))
         if abs(clamped - float(value)) > 1e-9:
             self._window.measure_tab.queue_level_spin.blockSignals(True)
             self._window.measure_tab.queue_level_spin.setValue(clamped)
             self._window.measure_tab.queue_level_spin.blockSignals(False)
         if self._window.measure_tab.queue_level_persist_toggle.isChecked():
-            self._window._settings.set("queue_output_level_db", clamped)
+            self._settings.set("queue_output_level_db", clamped)
         if hasattr(self._window, "_plots"):
             self._window._plots.two.set_generator_level(clamped)
         self._balance_level_db = clamped
@@ -1710,19 +1708,19 @@ class MeasureController(QObject):
             )
 
     def on_queue_count_changed(self, _value: int) -> None:
-        if hasattr(self._window._settings, "clear_session"):
-            self._window._settings.clear_session("queue_count")
+        if hasattr(self._settings, "clear_session"):
+            self._settings.clear_session("queue_count")
 
     def on_queue_level_persist_changed(self, _state: int) -> None:
         persist = self._window.measure_tab.queue_level_persist_toggle.isChecked()
-        self._window._settings.set("queue_output_level_persist", persist)
+        self._settings.set("queue_output_level_persist", persist)
         if persist:
-            self._window._settings.set(
+            self._settings.set(
                 "queue_output_level_db", float(self._window.measure_tab.queue_level_spin.value())
             )
 
     def failed_recording_dir(self) -> str | None:
         """Folder for failed-recording dumps, or None when the setting is off."""
-        if not bool(self._window._settings.get("save_failed_recordings")):
+        if not bool(self._settings.get("save_failed_recordings")):
             return None
         return str(config_dir() / "failed_recordings")

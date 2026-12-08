@@ -30,6 +30,7 @@ from dms.measurement_profiles import BLUETOOTH_PROFILE_DEFAULTS, PROFILE_SNAPSHO
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 _CONSOLE_SETTING_SPECS = {
@@ -74,16 +75,17 @@ _CONSOLE_SETTING_KEYS = {
 
 
 class CommandController(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         self.running = False
 
     def _command_reply(self, message: str, error: bool = False) -> None:
         logger.log(logging.ERROR if error else logging.INFO, message, extra={"source": "console"})
 
     def automation_default_dir(self) -> Path:
-        configured = str(self._window._settings.get("automation_directory") or "").strip()
+        configured = str(self._settings.get("automation_directory") or "").strip()
         if configured:
             return Path(configured).expanduser()
         return default_automation_directory()
@@ -467,14 +469,14 @@ class CommandController(QObject):
                 f"({sum(layer.visible for layer in self._window._curator_widget.graph_state.layers)} visible)",
                 f"Output: {self._window.devices.current_output_device_label() or 'none'}",
                 f"Input: {self._window.devices.current_input_device_label() or 'none'} / channel {self._window.devices.current_input_channel() + 1}",
-                f"Bluetooth mode: {bool(self._window._settings.get('bluetooth_headphone_mode'))}",
-                f"Sweep: {self._window._settings.get('sweep_duration')} s @ {self._window._settings.get('sample_rate')} Hz, buffer {self._window._settings.get('buffer_size')}",
+                f"Bluetooth mode: {bool(self._settings.get('bluetooth_headphone_mode'))}",
+                f"Sweep: {self._settings.get('sweep_duration')} s @ {self._settings.get('sample_rate')} Hz, buffer {self._settings.get('buffer_size')}",
             )
         )
 
     def _run_settings_command(self, args: list[str]) -> None:
         if args == ["list"]:
-            overrides = self._window._settings.session_overrides()
+            overrides = self._settings.session_overrides()
             lines = []
             for name in _CONSOLE_SETTING_SPECS:
                 key = _CONSOLE_SETTING_KEYS.get(name, name)
@@ -482,7 +484,7 @@ class CommandController(QObject):
                 value = (
                     self._window.measure_tab.queue_level_spin.value()
                     if name == "output_level"
-                    else self._window._settings.get(key)
+                    else self._settings.get(key)
                 )
                 lines.append(f"{name} = {value}{suffix}")
             self._command_reply("\n".join(lines))
@@ -495,9 +497,9 @@ class CommandController(QObject):
             value = (
                 self._window.measure_tab.queue_level_spin.value()
                 if name == "output_level"
-                else self._window._settings.get(key)
+                else self._settings.get(key)
             )
-            session = " (session)" if key in self._window._settings.session_overrides() else ""
+            session = " (session)" if key in self._settings.session_overrides() else ""
             self._command_reply(f"{name} = {value}{session}")
             return
         if len(args) == 3 and args[0] == "set":
@@ -515,7 +517,7 @@ class CommandController(QObject):
         if args and args[0] == "save" and len(args) <= 2:
             requested = args[1].lower() if len(args) == 2 else "all"
             if requested == "all":
-                saved = self._window._settings.save_session()
+                saved = self._settings.save_session()
             else:
                 if requested not in _CONSOLE_SETTING_SPECS:
                     raise ValueError(f"Unknown editable setting: {requested}")
@@ -527,16 +529,16 @@ class CommandController(QObject):
                     ]
                     saved = []
                     for key in bluetooth_keys:
-                        saved.extend(self._window._settings.save_session(key))
+                        saved.extend(self._settings.save_session(key))
                 else:
-                    saved = self._window._settings.save_session(
+                    saved = self._settings.save_session(
                         _CONSOLE_SETTING_KEYS.get(requested, requested)
                     )
             if not saved:
                 self._command_reply("No matching session overrides to save.")
             else:
                 if "queue_output_level_db" in saved:
-                    self._window._settings.set("queue_output_level_persist", True)
+                    self._settings.set("queue_output_level_persist", True)
                     self._window.measure_tab.queue_level_persist_toggle.blockSignals(True)
                     self._window.measure_tab.queue_level_persist_toggle.setChecked(True)
                     self._window.measure_tab.queue_level_persist_toggle.blockSignals(False)
@@ -575,7 +577,7 @@ class CommandController(QObject):
         if name == "bluetooth_mode":
             self._window.devices.set_console_bluetooth_mode(bool(value))
             return
-        self._window._settings.set_session(key, value)
+        self._settings.set_session(key, value)
         if name == "queue_count":
             self._window.measure_tab.queue_n_spin.blockSignals(True)
             self._window.measure_tab.queue_n_spin.setValue(int(value))
@@ -602,13 +604,13 @@ class CommandController(QObject):
                 )
             if len(args) >= 2:
                 count = self._parse_console_setting("queue_count", args[1])
-                self._window._settings.set_session("queue_count", count)
+                self._settings.set_session("queue_count", count)
                 self._window.measure_tab.queue_n_spin.blockSignals(True)
                 self._window.measure_tab.queue_n_spin.setValue(int(count))
                 self._window.measure_tab.queue_n_spin.blockSignals(False)
             if len(args) == 3:
                 level = self._parse_console_setting("output_level", args[2])
-                self._window._settings.set_session("queue_output_level_db", level)
+                self._settings.set_session("queue_output_level_db", level)
                 self._window.measure_tab.queue_level_spin.blockSignals(True)
                 self._window.measure_tab.queue_level_spin.setValue(float(level))
                 self._window.measure_tab.queue_level_spin.blockSignals(False)

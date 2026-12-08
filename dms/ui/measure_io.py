@@ -42,13 +42,15 @@ from dms.ui.measure_dialogs import MeasureRecoveryDialog
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 
 class MeasureIO(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         # Measure session file the workspace currently belongs to, and whether
         # it holds changes that file does not.
         self.session_path: Path | None = None
@@ -92,7 +94,7 @@ class MeasureIO(QObject):
             )
 
     def measure_default_dir(self) -> Path:
-        configured = str(self._window._settings.get("measure_session_directory") or "").strip()
+        configured = str(self._settings.get("measure_session_directory") or "").strip()
         if configured:
             return Path(configured).expanduser()
         documents = Path.home() / "Documents"

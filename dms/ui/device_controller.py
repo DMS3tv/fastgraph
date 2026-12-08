@@ -47,15 +47,17 @@ from dms.ui.measure_dialogs import TestLevelDialog
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 _METER_UPDATE_MS = 140
 
 
 class DeviceController(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         #: Set when a device change arrived while the devices were in use; the
         #: refresh happens as soon as the window returns to idle.
         self.dirty = False
@@ -199,7 +201,7 @@ class DeviceController(QObject):
             )
 
     def sweep_latency_mode(self) -> str:
-        settings = self._window._settings
+        settings = self._settings
         configured = str(settings.get("latency"))
         if bool(settings.get("bluetooth_headphone_mode")):
             return configured
@@ -493,7 +495,7 @@ class DeviceController(QObject):
 
     def on_advanced_windows_drivers_changed(self) -> None:
         enabled = self._use_advanced_windows_drivers()
-        self._window._settings.set("windows_advanced_audio_drivers", enabled)
+        self._settings.set("windows_advanced_audio_drivers", enabled)
         self.refresh_devices()
         if enabled:
             self._window._statusbar.showMessage(
@@ -759,7 +761,7 @@ class DeviceController(QObject):
         output_device = self.current_output_device()
         if output_device is None:
             return "No output device selected."
-        fs = int(self._window._settings.get("sample_rate"))
+        fs = int(self._settings.get("sample_rate"))
         dur_s = 1.8
         n = int(round(fs * dur_s))
         if n <= 0:

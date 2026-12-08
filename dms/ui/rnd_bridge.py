@@ -45,13 +45,15 @@ from dms.version import __version__
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 
 class RndBridge(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         self.review_dialog: RnDReviewDialog | None = None
         self.sweep_active = False
         # Whether the R&D session holds changes no saved file has.
@@ -166,8 +168,8 @@ class RndBridge(QObject):
         self._window.measure.queue.last_diagnostics = None
 
         sweep = generate_log_sweep(
-            duration=float(self._window._settings.get("sweep_duration")),
-            fs=int(self._window._settings.get("sample_rate")),
+            duration=float(self._settings.get("sweep_duration")),
+            fs=int(self._settings.get("sample_rate")),
             f_low=_MEASUREMENT_F_MIN,
             f_high=_MEASUREMENT_F_MAX,
         )
@@ -188,23 +190,19 @@ class RndBridge(QObject):
             output_device_label=self._window.devices.current_output_device_label(),
             input_device_label=self._window.devices.current_input_device_label(),
             input_channel=input_channel,
-            fs=int(self._window._settings.get("sample_rate")),
-            buffer_size=int(self._window._settings.get("buffer_size")),
-            pre_silence=float(self._window._settings.get("pre_sweep_silence")),
-            post_silence=float(self._window._settings.get("post_sweep_silence")),
+            fs=int(self._settings.get("sample_rate")),
+            buffer_size=int(self._settings.get("buffer_size")),
+            pre_silence=float(self._settings.get("pre_sweep_silence")),
+            post_silence=float(self._settings.get("post_sweep_silence")),
             latency=self._window.devices.sweep_latency_mode(),
-            bluetooth_headphone_mode=bool(self._window._settings.get("bluetooth_headphone_mode")),
+            bluetooth_headphone_mode=bool(self._settings.get("bluetooth_headphone_mode")),
             start_alignment_confidence_min=float(
-                self._window._settings.get("start_alignment_confidence_min")
+                self._settings.get("start_alignment_confidence_min")
             ),
-            end_marker_confidence_min=float(
-                self._window._settings.get("end_marker_confidence_min")
-            ),
-            timing_drift_max_ms=float(self._window._settings.get("timing_drift_max_ms")),
-            sweep_noise_margin_min_db=float(
-                self._window._settings.get("sweep_noise_margin_min_db")
-            ),
-            snr_warn_db=float(self._window._settings.get("snr_warn_db")),
+            end_marker_confidence_min=float(self._settings.get("end_marker_confidence_min")),
+            timing_drift_max_ms=float(self._settings.get("timing_drift_max_ms")),
+            sweep_noise_margin_min_db=float(self._settings.get("sweep_noise_margin_min_db")),
+            snr_warn_db=float(self._settings.get("snr_warn_db")),
             failed_recording_dir=self._window.measure.failed_recording_dir(),
             sweep_f_low=_MEASUREMENT_F_MIN,
             sweep_f_high=_MEASUREMENT_F_MAX,
@@ -223,8 +221,8 @@ class RndBridge(QObject):
                 "source": "rnd",
                 "details": {
                     "attempt": self._window.measure.queue.attempts,
-                    "sample_rate": int(self._window._settings.get("sample_rate")),
-                    "buffer_size": int(self._window._settings.get("buffer_size")),
+                    "sample_rate": int(self._settings.get("sample_rate")),
+                    "buffer_size": int(self._settings.get("buffer_size")),
                     "output_level_db": output_level_db,
                 },
             },
@@ -821,7 +819,7 @@ class RndBridge(QObject):
             ),
             offset_db=self._window._rnd_widget.displayed_offset_db(measurement),
         )
-        self._window._settings.set("export_directory", str(path.parent))
+        self._settings.set("export_directory", str(path.parent))
         self._window.measure_tab.export_dir_input.setText(str(path.parent))
         self._window._statusbar.showMessage(f"Exported R&D measurement: {path}")
         logger.info(
@@ -880,7 +878,7 @@ class RndBridge(QObject):
                 self._window._rnd_widget.session.smoothing_fraction or DEFAULT_SMOOTHING
             ),
         )
-        self._window._settings.set("export_directory", str(path.parent))
+        self._settings.set("export_directory", str(path.parent))
         self._window.measure_tab.export_dir_input.setText(str(path.parent))
         self._window._statusbar.showMessage(f"Exported R&D variation: {path}")
         logger.info(
@@ -905,7 +903,7 @@ class RndBridge(QObject):
         directory = QFileDialog.getExistingDirectory(
             self._window,
             "Export R&D Group Measurements",
-            str(self._window._settings.get("export_directory") or ""),
+            str(self._settings.get("export_directory") or ""),
         )
         if not directory:
             return
@@ -941,7 +939,7 @@ class RndBridge(QObject):
         return False
 
     def _rnd_default_dir(self) -> Path:
-        configured = str(self._window._settings.get("rnd_session_directory") or "").strip()
+        configured = str(self._settings.get("rnd_session_directory") or "").strip()
         if configured:
             return Path(configured).expanduser()
         documents = Path.home() / "Documents"
@@ -1068,7 +1066,7 @@ class RndBridge(QObject):
                 self._window, "Save Failed", f"Could not save the R&D session.\n\n{exc}"
             )
             return False
-        self._window._settings.set("rnd_session_directory", str(path.parent))
+        self._settings.set("rnd_session_directory", str(path.parent))
         self._window._settings_widget.refresh_from_settings()
         self._window._statusbar.showMessage(f"Saved R&D session: {path}")
         logger.info("R&D session saved", extra={"source": "rnd", "details": {"path": str(path)}})
@@ -1120,7 +1118,7 @@ class RndBridge(QObject):
         else:
             self._window._rnd_widget.merge_session(incoming)
             self.dirty = not self._window._rnd_widget.session.is_empty()
-        self._window._settings.set("rnd_session_directory", str(Path(path_str).parent))
+        self._settings.set("rnd_session_directory", str(Path(path_str).parent))
         self._window._settings_widget.refresh_from_settings()
         self._window._statusbar.showMessage(f"Loaded R&D session: {path_str}")
         logger.info(

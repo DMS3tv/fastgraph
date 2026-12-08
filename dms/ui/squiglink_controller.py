@@ -42,13 +42,15 @@ from dms.ui.squiglink_worker import SquiglinkUploadWorker
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 
 class SquiglinkController(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         self._squiglink_upload_context: dict | None = None
 
     def shutdown(self) -> None:
@@ -67,8 +69,8 @@ class SquiglinkController(QObject):
         logger.error(message, extra={"source": source, "details": details})
 
     def endpoint(self) -> tuple[str, int]:
-        host = str(self._window._settings.get("squiglink_host") or "").strip()
-        port = int(self._window._settings.get("squiglink_port") or 22)
+        host = str(self._settings.get("squiglink_host") or "").strip()
+        port = int(self._settings.get("squiglink_port") or 22)
         return host, port
 
     def upload(self) -> None:
@@ -96,8 +98,8 @@ class SquiglinkController(QObject):
             extra={"source": "upload", "details": {"host": host, "port": port}},
         )
 
-        saved = decrypt_credentials(self._window._settings.get("squiglink_credentials_encrypted"))
-        remember_saved = bool(self._window._settings.get("squiglink_remember_credentials"))
+        saved = decrypt_credentials(self._settings.get("squiglink_credentials_encrypted"))
+        remember_saved = bool(self._settings.get("squiglink_remember_credentials"))
         auth = SquiglinkAuthDialog(
             self._window,
             initial_username=saved[0] if saved else "",
@@ -110,9 +112,9 @@ class SquiglinkController(QObject):
         username = auth.username()
         password = auth.password()
         remember = auth.remember_credentials()
-        self._window._settings.set("squiglink_remember_credentials", remember)
+        self._settings.set("squiglink_remember_credentials", remember)
         if not remember:
-            self._window._settings.set("squiglink_credentials_encrypted", None)
+            self._settings.set("squiglink_credentials_encrypted", None)
         # Credentials that turn out to be wrong (or that went to a server whose
         # host key was rejected) are never written to disk: the save happens in
         # _on_squiglink_upload_finished, after a successful upload.
@@ -255,7 +257,7 @@ class SquiglinkController(QObject):
         thread.start()
 
     def _squiglink_host_keys(self) -> dict:
-        stored = self._window._settings.get("squiglink_host_keys")
+        stored = self._settings.get("squiglink_host_keys")
         return dict(stored) if isinstance(stored, dict) else {}
 
     def _on_squiglink_host_key_prompt(
@@ -300,7 +302,7 @@ class SquiglinkController(QObject):
         """Pin a newly trusted key so a later mismatch is caught."""
         host_keys = self._squiglink_host_keys()
         host_keys[identifier] = fingerprint
-        self._window._settings.set("squiglink_host_keys", host_keys)
+        self._settings.set("squiglink_host_keys", host_keys)
         logger.info(
             "SSH host key trusted and stored",
             extra={
@@ -334,7 +336,7 @@ class SquiglinkController(QObject):
         phone_book_status = str(result.get("phone_book_status") or "")
         if context.get("remember"):
             # Only a credential that actually worked is written to disk.
-            self._window._settings.set(
+            self._settings.set(
                 "squiglink_credentials_encrypted",
                 encrypt_credentials(context.get("username", ""), context.get("password", "")),
             )

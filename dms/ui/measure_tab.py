@@ -37,13 +37,15 @@ from dms.ui.modern_spinbox import (
 from dms.ui.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 
 class MeasureTab(QWidget):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__()
         self._window = window
+        self._settings = settings
         self._build_inputs_overlay()
 
         root = QHBoxLayout(self)
@@ -91,7 +93,7 @@ class MeasureTab(QWidget):
 
         self.advanced_windows_drivers_toggle = ToggleSwitch("Advanced Windows Drivers")
         self.advanced_windows_drivers_toggle.setChecked(
-            bool(self._window._settings.get("windows_advanced_audio_drivers"))
+            bool(self._settings.get("windows_advanced_audio_drivers"))
         )
         self.advanced_windows_drivers_toggle.setVisible(is_windows_audio_host())
         self.advanced_windows_drivers_toggle.stateChanged.connect(
@@ -189,7 +191,7 @@ class MeasureTab(QWidget):
         self.queue_n_spin = QSpinBox()
         self.queue_n_spin.setObjectName("queue_count_spin")
         self.queue_n_spin.setRange(1, 100)
-        self.queue_n_spin.setValue(int(self._window._settings.get("queue_count") or 5))
+        self.queue_n_spin.setValue(int(self._settings.get("queue_count") or 5))
         self.queue_n_spin.setFixedWidth(110)
         self.queue_n_spin.valueChanged.connect(self._window.measure.on_queue_count_changed)
         primary.addWidget(self.queue_n_spin)
@@ -203,8 +205,8 @@ class MeasureTab(QWidget):
         self.queue_level_spin.setDecimals(1)
         self.queue_level_spin.setSuffix(" dB")
         self.queue_level_spin.setFixedWidth(110)
-        persist_output_level = bool(self._window._settings.get("queue_output_level_persist"))
-        initial_output_level = float(self._window._settings.get("queue_output_level_db") or -6.0)
+        persist_output_level = bool(self._settings.get("queue_output_level_persist"))
+        initial_output_level = float(self._settings.get("queue_output_level_db") or -6.0)
         if not persist_output_level:
             initial_output_level = -6.0
         self.queue_level_spin.setValue(max(-120.0, min(0.0, initial_output_level)))
@@ -404,7 +406,7 @@ class MeasureTab(QWidget):
         row.addWidget(QLabel("Export directory:"))
         self.export_dir_input = QLineEdit()
         self.export_dir_input.setPlaceholderText("Default: choose at export")
-        self.export_dir_input.setText(str(self._window._settings.get("export_directory") or ""))
+        self.export_dir_input.setText(str(self._settings.get("export_directory") or ""))
         self.export_dir_input.setMinimumWidth(140)
         self.export_dir_input.setMaximumWidth(240)
         row.addWidget(self.export_dir_input)

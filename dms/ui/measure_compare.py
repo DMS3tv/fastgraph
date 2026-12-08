@@ -32,6 +32,7 @@ from dms.ui.eq_suggestion_dialog import EqSuggestionDialog
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
 #: A/B reference layers held alongside the measurement. Three is as many as
@@ -40,9 +41,10 @@ _MAX_REFERENCE_LAYERS = 3
 
 
 class MeasureCompare(QObject):
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
+        self._settings = settings
         # Target comparison. The target survives restarts through settings;
         # reference layers are deliberately session-only.
         self._measure_target: tuple[np.ndarray, np.ndarray] | None = None
@@ -63,7 +65,7 @@ class MeasureCompare(QObject):
         self._clear_target_action.triggered.connect(self.clear_target)
         self._delta_view_action = self._compare_menu.addAction("Delta View (measurement − target)")
         self._delta_view_action.setCheckable(True)
-        self._delta_view_action.setChecked(bool(self._window._settings.get("measure_delta_view")))
+        self._delta_view_action.setChecked(bool(self._settings.get("measure_delta_view")))
         self._delta_view_action.toggled.connect(self._on_delta_view_toggled)
         self._compare_menu.addSeparator()
         self._load_reference_action = self._compare_menu.addAction("Load Reference…")
@@ -81,24 +83,24 @@ class MeasureCompare(QObject):
         return action is not None and action.isChecked() and self._measure_target is not None
 
     def delta_offset_mode(self) -> str:
-        mode = str(self._window._settings.get("measure_delta_offset_mode") or "1khz")
+        mode = str(self._settings.get("measure_delta_offset_mode") or "1khz")
         return mode if mode in OFFSET_MODES else "1khz"
 
     def restore(self) -> None:
         """Reload the remembered target, dropping it if the file has gone."""
-        stored = str(self._window._settings.get("measure_target_path") or "").strip()
+        stored = str(self._settings.get("measure_target_path") or "").strip()
         if stored:
             path = Path(stored).expanduser()
             if path.is_file():
                 try:
                     freqs, mag_db, _warnings = load_target_curve(path)
                 except Exception:
-                    self._window._settings.set("measure_target_path", "")
+                    self._settings.set("measure_target_path", "")
                 else:
                     self._measure_target = (freqs, mag_db)
                     self._measure_target_path = path
             else:
-                self._window._settings.set("measure_target_path", "")
+                self._settings.set("measure_target_path", "")
         self.sync_layers()
 
     def load_target(self, requested_path: str | None = None) -> bool:
@@ -123,7 +125,7 @@ class MeasureCompare(QObject):
             return False
         self._measure_target = (freqs, mag_db)
         self._measure_target_path = Path(path_str)
-        self._window._settings.set("measure_target_path", str(path_str))
+        self._settings.set("measure_target_path", str(path_str))
         for warning in warnings[:4]:
             logger.warning(warning, extra={"source": "measure"})
         self.sync_layers()
@@ -137,7 +139,7 @@ class MeasureCompare(QObject):
     def clear_target(self) -> None:
         self._measure_target = None
         self._measure_target_path = None
-        self._window._settings.set("measure_target_path", "")
+        self._settings.set("measure_target_path", "")
         if getattr(self, "_delta_view_action", None) is not None:
             self._delta_view_action.setChecked(False)
         self.sync_layers()
@@ -153,7 +155,7 @@ class MeasureCompare(QObject):
                 "Load a target curve before switching to delta view.",
             )
             return
-        self._window._settings.set("measure_delta_view", bool(checked))
+        self._settings.set("measure_delta_view", bool(checked))
         self.sync_layers()
         self._window.measure.refresh()
         self._window._statusbar.showMessage("Delta view on." if checked else "Delta view off.")
@@ -315,6 +317,6 @@ class MeasureCompare(QObject):
             parent=self._window,
         )
         dialog.exec()
-        self._window._settings.set("measure_delta_offset_mode", dialog.offset_mode())
+        self._settings.set("measure_delta_offset_mode", dialog.offset_mode())
         dialog.deleteLater()
         self._window.measure.refresh()

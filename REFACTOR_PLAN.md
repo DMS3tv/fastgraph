@@ -1,8 +1,12 @@
 # Refactor plan — living document
 
 **Status: ACTIVE — Phases 1 and 2 done, Phase 3 partly done, Phase 4 not
-started.** An adversarial review on 2026-12-09 (`780b1f0` plus the
+started.** An adversarial review on 2026-12-09 (`8fe2495` plus the
 corrections below) closed the settings reach-through the first pass missed.
+A 2026-12-10 pass met Phase 2's line target (`7991b56`) and stripped AI
+attribution trailers from two local commits that had acquired them against
+house rules (the rewritten hashes are `8fe2495` and `f9e497d`; the old
+hashes `780b1f0` and `31d5418` exist only in unreferenced backups).
 Delete this file when every phase is done; see [Retirement](#retirement) for
 where the content goes first.
 
@@ -11,8 +15,8 @@ fixed, not rewritten. Pick up where the checklist stops.
 
 | Phase | State | Commit |
 |---|---|---|
-| 1 — settings and status injection | **done** | `007ac8b`, `0c572c8`, `780b1f0` |
-| 2 — stylesheets out of Python | **done** | `a199655` |
+| 1 — settings and status injection | **done** | `007ac8b`, `0c572c8`, `8fe2495` |
+| 2 — stylesheets out of Python | **done** | `a199655`, `7991b56` |
 | 3 — split `RnDWidget` | **partly done** | `f8cdbda` |
 | 4 — `measurement_alignment.py` | **not started** | — |
 
@@ -20,7 +24,7 @@ Reach-through into another object's private members: the original
 **405-to-153** headline came from a counting script that was not kept and is
 not reproducible. The reproducible window-reach-through subset
 (`self._window._X` or `window._X` outside `main_window.py`) went **399 to
-106**, and every settings form was cleared in `780b1f0`.
+106**, and every settings form was cleared in `8fe2495`.
 
 ---
 
@@ -97,7 +101,7 @@ nine modules, not the 146 first estimated. The rest of the reach-through is
    only place any of them are built.
 3. ~~Delete the reach-through.~~ Done at first pass, incompletely: the grep
    only matched `self._window._settings`, so the 46 sites above survived
-   until `780b1f0` (2026-12-09), which routed them through `self._settings`
+   until `8fe2495` (2026-12-09), which routed them through `self._settings`
    and a new `MainWindow.refresh_settings_view()`. Both forms are now zero
    outside `main_window.py`.
 4. ~~The status bar.~~ Done in `0c572c8`: `MainWindow.show_status(message)`
@@ -112,7 +116,7 @@ nine modules, not the 146 first estimated. The rest of the reach-through is
    removed.
 
 **Acceptance.** No window settings reach-through of any form outside
-`main_window.py` — **met only after `780b1f0`; the original pass met the
+`main_window.py` — **met only after `8fe2495`; the original pass met the
 weaker `self._window._settings` grep and missed 46 sites** — and every
 controller constructible in a test without a `MainWindow` — **not yet**; the
 controllers still take the window, they simply no longer mine it for settings.
@@ -120,7 +124,7 @@ controllers still take the window, they simply no longer mine it for settings.
 **Also done here:** 82 status-bar reports now go through
 `MainWindow.show_status()` instead of reaching past the private bar (`0c572c8`),
 and `RndBridge`'s 58 hops to the tab it drives are one named accessor (`f8cdbda`)
-— since replaced by a constructor attribute in `780b1f0`, because the
+— since replaced by a constructor attribute in `8fe2495`, because the
 accessor's docstring described wiring that did not exist.
 
 **Risk.** Low and mechanical, and it stayed that way. One real bug came out of
@@ -136,7 +140,7 @@ prefixes.**
 - [x] statusbar: public `show_status()` added, all 82 occurrences routed (`0c572c8`)
 - [x] import cycles: false alarm — all nine are `TYPE_CHECKING`-only, nothing to revisit
 - [x] the forms the first grep missed: 37 local `window._settings` and 9
-      `_settings_widget` sites routed in `780b1f0` (2026-12-09)
+      `_settings_widget` sites routed in `8fe2495` (2026-12-09)
 
 ## Phase 2 — get the stylesheets out of Python
 
@@ -148,13 +152,20 @@ diffs them, and they dominate the file.
 the token substitution. Watch `tests/test_theme.py`, which snapshots the
 generated sheet on purpose and must be re-pointed rather than weakened.
 
-**Acceptance.** `theme.py` under ~400 lines — **not met, at 524** (the
-`a199655` commit message says 506; the file at that commit is 524); the
-remaining lines are the token plumbing, not CSS. The generated CSS is
-byte-identical before and after — **met**; re-verified 2026-12-09 by hashing
-`application_stylesheet()` for all eight themes plus the brand sheet at
-`88447b7` and at HEAD — all identical. The theme snapshot test still
-meaningful — **met, unchanged**.
+**Acceptance.** `theme.py` under ~400 lines — **met on 2026-12-10 at
+`7991b56`, 352 lines**: the colour layer beneath the stylesheets (theme
+identity, the colour dict, contrast maths, palettes) moved to
+`dms/theme_colors.py` unchanged, which is what the remaining "token
+plumbing" was; the CSS itself had left in `a199655`. Note for the next
+reader: `dms.theme` is a plugin-facing surface, and the two names the brand
+plugin reaches for moved with their call sites updated in the same commit —
+move anything else out of `dms.theme` the same way, in one piece of work.
+The generated CSS is byte-identical before and after — **met**; re-verified
+2026-12-09 by hashing `application_stylesheet()` for all eight themes plus
+the brand sheet at `88447b7` and at HEAD — all identical, and again
+2026-12-10 across the colour split, this time with the colour dicts, the
+palettes and `ensure_graph_color` outputs also hashed. The theme snapshot
+test still meaningful — **met, unchanged**.
 
 **Risk.** Low, and it stayed low. `${name}` placeholders rather than
 `str.format`, because CSS is full of braces. There is no escaping step,
@@ -181,7 +192,8 @@ replace, never copy over; expect the microphone prompt).
 - [x] substitution path working for every theme
 - [x] snapshot test re-pointed and passing
 - [x] bundle verified to carry the templates
-- [ ] `theme.py` under 400 lines (524 today)
+- [x] `theme.py` under 400 lines (352 at `7991b56`; the colour layer now
+      lives in `dms/theme_colors.py`, 192 lines)
 
 ## Phase 3 — split `RnDWidget`
 
@@ -285,7 +297,7 @@ Run over `88447b7..64b0f77`.
   halves were wrong. MainWindow builds the tab (`_build_ui`) before the bridge
   (`main_window.py:147-148`), so a missing widget was never reachable, and the
   docstring's "built after the bridge" described wiring that does not exist.
-  `780b1f0` deletes the property and captures the widget once in `__init__`,
+  `8fe2495` deletes the property and captures the widget once in `__init__`,
   which is what "one place where it can be fixed" should have produced
   immediately.
 
@@ -297,11 +309,13 @@ above.
 
 ## What this work cost, and what it bought
 
-Four commits, `88447b7` to `f8cdbda`, plus the 2026-12-09 follow-up `780b1f0`.
-Reach-through: the headline 405-to-153 is not reproducible (counting script
+Four commits, `88447b7` to `f8cdbda`, plus the 2026-12-09 follow-up `8fe2495`
+and the 2026-12-10 completion `7991b56`. Reach-through: the headline
+405-to-153 is not reproducible (counting script
 not kept); the reproducible window-reach-through subset went 399 to 106, with
-both settings forms fully cleared in `780b1f0` (46 sites the first pass
-missed). `theme.py` 1,021 to 524. `RnDWidget` class 1,813 to 1,686 lines
+both settings forms fully cleared in `8fe2495` (46 sites the first pass
+missed). `theme.py` 1,021 to 524 to 352, the remainder of the split living
+in `theme_colors.py`. `RnDWidget` class 1,813 to 1,686 lines
 (file 2,260 to 2,131) and 103 methods to 99.
 
 Three bugs came out of the tooling rather than the design, and all three were

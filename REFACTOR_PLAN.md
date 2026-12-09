@@ -1,9 +1,9 @@
 # Refactor plan — living document
 
 **Status: ACTIVE — Phases 1 and 2 done, Phase 3 partly done, Phase 4 not
-started.** An adversarial review on 2026-12-09 (`8fe2495` plus the
+started.** An adversarial review on 2026-12-08 (`8fe2495` plus the
 corrections below) closed the settings reach-through the first pass missed.
-A 2026-12-10 pass met Phase 2's line target (`7991b56`) and stripped AI
+A later same-day pass met Phase 2's line target (`7991b56`) and stripped AI
 attribution trailers from two local commits that had acquired them against
 house rules (the rewritten hashes are `8fe2495` and `f9e497d`; the old
 hashes `780b1f0` and `31d5418` exist only in unreferenced backups).
@@ -93,7 +93,7 @@ nine modules, not the 146 first estimated. The rest of the reach-through is
 
 1. ~~Inventory every reach-through site and sort it.~~ Done: 109 settings
    sites, 79 reads, 30 writes, none load-bearing — no site depended on write
-   ordering. The inventory missed two forms, found by the 2026-12-09 review:
+   ordering. The inventory missed two forms, found by the 2026-12-08 review:
    37 sites in the local `window._settings` form and 9 into
    `window._settings_widget`.
 2. ~~Give each controller the settings object it needs at construction.~~ Done
@@ -101,7 +101,7 @@ nine modules, not the 146 first estimated. The rest of the reach-through is
    only place any of them are built.
 3. ~~Delete the reach-through.~~ Done at first pass, incompletely: the grep
    only matched `self._window._settings`, so the 46 sites above survived
-   until `8fe2495` (2026-12-09), which routed them through `self._settings`
+   until `8fe2495` (2026-12-08), which routed them through `self._settings`
    and a new `MainWindow.refresh_settings_view()`. Both forms are now zero
    outside `main_window.py`.
 4. ~~The status bar.~~ Done in `0c572c8`: `MainWindow.show_status(message)`
@@ -143,7 +143,7 @@ prefixes.**
 - [x] statusbar: public `show_status()` added, all 82 occurrences routed (`0c572c8`)
 - [x] import cycles: false alarm — all nine are `TYPE_CHECKING`-only, nothing to revisit
 - [x] the forms the first grep missed: 37 local `window._settings` and 9
-      `_settings_widget` sites routed in `8fe2495` (2026-12-09)
+      `_settings_widget` sites routed in `8fe2495` (2026-12-08)
 
 ## Phase 2 — get the stylesheets out of Python
 
@@ -155,7 +155,7 @@ diffs them, and they dominate the file.
 the token substitution. Watch `tests/test_theme.py`, which snapshots the
 generated sheet on purpose and must be re-pointed rather than weakened.
 
-**Acceptance.** `theme.py` under ~400 lines — **met on 2026-12-10 at
+**Acceptance.** `theme.py` under ~400 lines — **met on 2026-12-08 at
 `7991b56`, 353 lines** (the commit message says 352; the file at that commit
 is 353): the colour layer beneath the stylesheets (theme
 identity, the colour dict, contrast maths, palettes) moved to
@@ -165,27 +165,27 @@ reader: `dms.theme` is a plugin-facing surface, and the two names the brand
 plugin reaches for moved with their call sites updated in the same commit —
 move anything else out of `dms.theme` the same way, in one piece of work.
 The generated CSS is byte-identical before and after — **met**; re-verified
-2026-12-09 by hashing `application_stylesheet()` for all eight themes plus
-the brand sheet at `88447b7` and at HEAD — all identical, and again
-2026-12-10 across the colour split, this time with the colour dicts, the
+2026-12-08 by hashing `application_stylesheet()` for all eight themes plus
+the brand sheet at `88447b7` and at HEAD — all identical, and again across
+the colour split, this time with the colour dicts, the
 palettes and `ensure_graph_color` outputs also hashed. The theme snapshot
 test still meaningful — **met, unchanged**.
 
 **Risk.** Low, and it stayed low. `${name}` placeholders rather than
 `str.format`, because CSS is full of braces. There is no escaping step,
-despite what this file claimed until 2026-12-09: `string.Template.substitute`
+despite what this file claimed until 2026-12-08: `string.Template.substitute`
 passes a lone `$` through and raises on a `$name` missing from the values, so
 a typo'd placeholder fails loudly at startup. No `.qss` file contains a bare
-`$` (checked 2026-12-09).
+`$` (checked 2026-12-08).
 
-**Bundling — verified 2026-12-09, after a bad claim.** The 2026-12-08 note
+**Bundling — verified 2026-12-08, after a bad claim.** The earlier note
 here said a Dev build carried the five `.qss` files at both
 `Contents/Frameworks/dms/stylesheets/` and `Contents/Resources/dms/stylesheets/`
 with codesign passing. No artifact on this machine supported it: the installed
 Dev app predated the refactor (built 13:41, commits 14:21-15:16) and held no
 `.qss` anywhere, `dist/` was empty, and the handoff recorded no build. The
 claim is withdrawn. What is now verified: Dev rebuilt from the corrected tree
-on 2026-12-09 carries all five `.qss` files at `Contents/Resources/dms/
+on 2026-12-08 carries all five `.qss` files at `Contents/Resources/dms/
 stylesheets/` — the one location this layout resolves, since `sys._MEIPASS` is
 `Contents/Resources`, so the "both locations" detail was wrong too — and
 `codesign --verify --deep` passes on `dist/FastGraph Dev.app`. Installing it
@@ -306,15 +306,15 @@ Run over `88447b7..64b0f77`.
   immediately.
 
 Process note: the rules say to run this review before committing a phase; the
-2026-12-08 review landed in `550fbe2`, after the work. The 2026-12-09 pass
+2026-12-08 review landed in `550fbe2`, after the work. The later pass
 found what that order hides: 46 settings sites the phase had declared dead, a
 bundler claim with no artifact behind it, and the numbering errors corrected
 above.
 
 ## What this work cost, and what it bought
 
-Four commits, `88447b7` to `f8cdbda`, plus the 2026-12-09 follow-up `8fe2495`
-and the 2026-12-10 completion `7991b56`. Reach-through: the headline
+Four commits, `88447b7` to `f8cdbda`, plus the same-day follow-up `8fe2495`
+and completion `7991b56`. Reach-through: the headline
 405-to-153 is not reproducible (counting script
 not kept); the reproducible window-reach-through subset went 399 to 106, with
 both settings forms fully cleared in `8fe2495` (46 sites the first pass

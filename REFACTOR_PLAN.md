@@ -1,7 +1,7 @@
 # Refactor plan — living document
 
-**Status: ACTIVE — Phases 1 and 2 done, Phase 3 partly done, Phase 4 not
-started.** An adversarial review on 2026-12-08 (`8fe2495` plus the
+**Status: ACTIVE — Phases 1, 2 and 4 done; Phase 3's seams are done with
+its size target open (see Phase 3).** An adversarial review on 2026-12-08 (`8fe2495` plus the
 corrections below) closed the settings reach-through the first pass missed.
 A later same-day pass met Phase 2's line target (`7991b56`) and stripped AI
 attribution trailers from two local commits that had acquired them against
@@ -17,8 +17,8 @@ fixed, not rewritten. Pick up where the checklist stops.
 |---|---|---|
 | 1 — settings and status injection | **done** | `007ac8b`, `0c572c8`, `8fe2495` |
 | 2 — stylesheets out of Python | **done** | `a199655`, `7991b56` |
-| 3 — split `RnDWidget` | **seams done, size target open** | `f8cdbda`, Phase 3 commits |
-| 4 — `measurement_alignment.py` | **not started** | — |
+| 3 — split `RnDWidget` | **seams done, size target open** | `f8cdbda`, `d983cd2`, `508f963` |
+| 4 — `measurement_alignment.py` | **done** | `481e97a` |
 
 Reach-through into another object's private members: the original
 **405-to-153** headline came from a counting script that was not kept and is
@@ -271,8 +271,19 @@ the alignment test suite unchanged except for new unit tests.
 
 - [x] parameter object for the alignment settings — already exists
       (`AlignmentSettings`) as of the audit; nothing to build
-- [ ] Bluetooth fallback separated
-- [ ] golden export byte-identical
+- [x] Bluetooth fallback separated — `align_recording_to_layout` is a
+      dispatcher over `_align_standard_mode` / `_align_bluetooth_mode`;
+      the fallback's gates are `_fallback_end_result` and
+      `_fallback_acceptance_ok`; thresholds live in one
+      `_BluetoothAcceptance` record (`481e97a`)
+- [x] golden export byte-identical — the reference file never moved and
+      the test passes unchanged; nine new unit tests pin the extracted
+      helpers (`tests/test_measurement_alignment_units.py`)
+
+**Acceptance, checked 2026-12-08 (`481e97a`).** No function over 120 lines
+remains in the module (the four were 223/216/154/140; the largest now is
+118). The golden export is byte-identical and the alignment suites passed
+untouched at every step of the split.
 
 ---
 

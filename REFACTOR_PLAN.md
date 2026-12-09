@@ -125,7 +125,10 @@ controllers still take the window, they simply no longer mine it for settings.
 `MainWindow.show_status()` instead of reaching past the private bar (`0c572c8`),
 and `RndBridge`'s 58 hops to the tab it drives are one named accessor (`f8cdbda`)
 — since replaced by a constructor attribute in `8fe2495`, because the
-accessor's docstring described wiring that did not exist.
+accessor's docstring described wiring that did not exist. One status path
+intentionally stays outside `show_status()`: `CuratorWidget._show_status` uses
+`self.window().statusBar()` because the widget is embedded in `PresentWindow`
+as well as `MainWindow`, and `statusBar()` is Qt's public accessor.
 
 **Risk.** Low and mechanical, and it stayed that way. One real bug came out of
 it: a greedy text replacement turned `self._window._settings_widget` into

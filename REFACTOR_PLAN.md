@@ -210,10 +210,12 @@ plotting. Each becomes its own module with the widget delegating.
 
 **Acceptance.** `RnDWidget` under 700 lines and under 40 methods; no test
 rewritten to accommodate the move. **Not met**: after the photo strip moved
-out to `dms/ui/rnd_photos_panel.py` (197 lines) the class is 1,686 lines (AST
-span, lines 446-2131 of a 2,131-line file) with 99 methods by AST count, down
-from 1,813 lines and 103 methods. An earlier version of this line quoted the
-file's 2,131 as the class's, overstating both figures.
+out to `dms/ui/rnd_photos_panel.py` (197 lines) the class is 1,686 lines with
+99 methods by AST count, down from 1,813 lines and 103 methods. (Re-measured
+2026-12-08 at Phase 3's restart: class span lines 441-2126 of a 2,126-line
+file; the earlier note quoted a 2,131-line file, five lines stale.) An
+evenearlier version of this line quoted the file's length as the class's,
+overstating both figures.
 
 **Why it stopped here.** The photo strip was the one seam that was clean by
 inspection: five methods, and nothing outside them touches that state. The
@@ -237,8 +239,13 @@ are already documented in code comments; read them first.
 ## Phase 4 — `measurement_alignment.py`
 
 **Problem.** The longest *algorithmic* code in the project:
-`align_recording_to_layout` is 223 lines with 25 arguments, and
-`_bluetooth_sweep_fallback_result` is 140 lines with **32**.
+`align_recording_to_layout` is 223 lines, and
+`_bluetooth_sweep_fallback_result` is 140 lines. *(Audit 2026-12-08:
+the argument counts first written here — 25 and 32 — match nothing in the
+AST; the functions take 4 and 7 arguments. The parameter object this
+phase asked for already exists: `AlignmentSettings`, 8 fields, used at
+every call site. The first checklist item below is met by the current
+tree; what remains is the length and the Bluetooth separation.)*
 
 **Why it is last.** It is the highest-risk code in the repository — a mistake
 here silently mis-times a measurement — so it goes last, with the golden
@@ -253,7 +260,8 @@ the alignment test suite unchanged except for new unit tests.
 
 **Risk.** High. Every change must be provably behaviour-preserving.
 
-- [ ] parameter object for the alignment settings
+- [x] parameter object for the alignment settings — already exists
+      (`AlignmentSettings`) as of the audit; nothing to build
 - [ ] Bluetooth fallback separated
 - [ ] golden export byte-identical
 

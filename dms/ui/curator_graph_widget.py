@@ -24,11 +24,7 @@ from dms.graph_display import (
 )
 from dms.processing import VariationBand
 from dms.style_tokens import tokens_for
-from dms.theme import (
-    colors_for,
-    ensure_graph_color,
-    normalize_theme,
-)
+from dms.theme_colors import colors_for, ensure_graph_color, normalize_theme
 
 FREQ_MIN = 20.0
 FREQ_MAX = 20000.0

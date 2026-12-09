@@ -2,7 +2,7 @@ from pathlib import Path
 
 import dms.settings_manager as settings_module
 from dms.settings_manager import SettingsManager
-from dms.theme import FASTGRAPH_95
+from dms.theme_colors import FASTGRAPH_95
 from dms.ui.settings_dialog import SettingsWidget
 
 

@@ -28,7 +28,8 @@ from PyQt6.QtWidgets import (
 from dms.curator.models import LayerState
 from dms.settings_manager import SettingsManager
 from dms.style_tokens import THEME_DEFINITIONS, tokens_for
-from dms.theme import ThemeController, theme_trace_palette
+from dms.theme import ThemeController
+from dms.theme_colors import theme_trace_palette
 from dms.ui.annotation_overlay import AnnotationOverlay
 from dms.ui.curator_widget import ACCENT_COLOR, CuratorWidget
 from dms.ui.modern_button import ModernButton as QPushButton

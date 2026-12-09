@@ -28,7 +28,7 @@ from dms.curator.export_image import (
 )
 from dms.curator.models import CurveData, GraphState, LayerState, PreferenceBounds
 from dms.style_tokens import DITHER_TOKENS, THEME_DEFINITIONS
-from dms.theme import DARK, DITHER, FASTGRAPH_95_DARK
+from dms.theme_colors import DARK, DITHER, FASTGRAPH_95_DARK
 
 
 class _PenRecorder:

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QFormLayout, QMenu, QWidget
 
 import dms.ui.curator_widget as curator_widget_module
 from dms.curator.models import CurveData
-from dms.theme import DARK
+from dms.theme_colors import DARK
 from dms.ui.modern_button import ModernButton
 
 

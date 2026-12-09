@@ -20,7 +20,7 @@ from dms.graph_display import (
     stipple_trace_pen,
 )
 from dms.style_tokens import ThemeTokens, tokens_for
-from dms.theme import ensure_graph_color, normalize_theme
+from dms.theme_colors import ensure_graph_color, normalize_theme
 
 FREQ_MIN = 20.0
 FREQ_MAX = 20000.0

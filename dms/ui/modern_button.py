@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (
 
 from dms.dither_fonts import dither_heading_font
 from dms.style_tokens import ThemeTokens, mode_tokens
-from dms.theme import mix_colors
+from dms.theme_colors import mix_colors
 from dms.ui.theme_surface import paint_dither
 
 _OBJECT_ROLES = {

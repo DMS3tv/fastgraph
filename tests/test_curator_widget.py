@@ -11,7 +11,7 @@ import dms.ui.curator_widget as main_window_module
 from dms.curator.models import CurveData, PreferenceBounds
 from dms.processing import VariationBand
 from dms.style_tokens import tokens_for
-from dms.theme import (
+from dms.theme_colors import (
     DARK,
     DITHER,
     FASTGRAPH_95,

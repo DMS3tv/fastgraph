@@ -21,15 +21,14 @@ from dms.style_tokens import (
     THEME_DEFINITIONS,
     tokens_for,
 )
-from dms.theme import (
+from dms.theme import ThemeController, application_stylesheet
+from dms.theme_colors import (
     DARK,
     DITHER,
     FASTGRAPH_95,
     FASTGRAPH_95_DARK,
     HACKERMAN_95,
     LIGHT,
-    ThemeController,
-    application_stylesheet,
     theme_colors,
 )
 from dms.ui.modern_button import (

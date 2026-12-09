@@ -51,12 +51,7 @@ from dms.curator.transforms import (
 from dms.hrtf import HRTFCurve
 from dms.processing import DEFAULT_SMOOTHING
 from dms.style_tokens import THEME_DEFINITIONS
-from dms.theme import (
-    DARK,
-    colors_for,
-    ensure_graph_color,
-    theme_trace_palette,
-)
+from dms.theme_colors import DARK, colors_for, ensure_graph_color, theme_trace_palette
 from dms.ui.curator_graph_widget import (
     AspectRatioWidget,
     BoundsSnapshot,

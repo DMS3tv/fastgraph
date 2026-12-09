@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 import dms.ui.rnd_widget as rnd_widget_module
 from dms.processing import VariationBand
 from dms.rnd.models import RnDGroup
-from dms.theme import FASTGRAPH_95_DARK, HACKERMAN_95
+from dms.theme_colors import FASTGRAPH_95_DARK, HACKERMAN_95
 from dms.ui.modern_spinbox import ModernDoubleSpinBox, ModernSpinBox
 
 

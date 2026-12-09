@@ -56,12 +56,7 @@ from dms.rnd.models import (
 )
 from dms.rnd.photos import RnDPhotoStore
 from dms.style_tokens import tokens_for
-from dms.theme import (
-    colors_for,
-    ensure_graph_color,
-    normalize_theme,
-    theme_trace_palette,
-)
+from dms.theme_colors import colors_for, ensure_graph_color, normalize_theme, theme_trace_palette
 from dms.ui.dual_plot_widget import _configure_plot_widget, _NoWheelPlotWidget
 from dms.ui.modern_button import ModernButton as QPushButton
 from dms.ui.modern_spinbox import ModernDoubleSpinBox as QDoubleSpinBox

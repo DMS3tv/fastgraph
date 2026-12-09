@@ -26,7 +26,7 @@ from dms.comparison import (
     load_reference_from_txt,
     load_target_curve,
 )
-from dms.theme import theme_trace_palette
+from dms.theme_colors import theme_trace_palette
 from dms.ui.eq_suggestion_dialog import EqSuggestionDialog
 
 logger = logging.getLogger(__name__)

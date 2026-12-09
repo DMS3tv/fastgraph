@@ -4,7 +4,7 @@ import numpy as np
 from helpers import ramp_curve
 
 from dms.processing import VariationBand
-from dms.theme import DARK, FASTGRAPH_95, HACKERMAN_95, LIGHT
+from dms.theme_colors import DARK, FASTGRAPH_95, HACKERMAN_95, LIGHT
 from dms.ui.dual_plot_widget import _AVERAGE_TITLE, _DELTA_TITLE, _DELTA_Y_LIMIT_DB, DualPlotWidget
 
 

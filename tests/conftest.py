@@ -235,7 +235,7 @@ def fake_brand(qapp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     from dms import branding
     from dms.style_tokens import DARK_TOKENS
-    from dms.theme import _color_dict
+    from dms.theme_colors import _color_dict
 
     tokens = replace(
         DARK_TOKENS,

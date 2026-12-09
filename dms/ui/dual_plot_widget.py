@@ -23,7 +23,7 @@ from dms.graph_display import (
 )
 from dms.processing import F_REF, VariationBand
 from dms.style_tokens import tokens_for
-from dms.theme import (
+from dms.theme_colors import (
     FASTGRAPH_95,
     LIGHT,
     colors_for,

@@ -4,7 +4,8 @@ from pathlib import Path
 import dms.settings_manager as settings_module
 from dms.settings_manager import SettingsManager
 from dms.style_tokens import DARK_TOKENS, DITHER_TOKENS, JOEL_DARK_TOKENS, JOEL_TOKENS, tokens_for
-from dms.theme import (
+from dms.theme import ThemeController, _status_accent_colors, application_stylesheet
+from dms.theme_colors import (
     DARK,
     DITHER,
     FASTGRAPH_95,
@@ -13,9 +14,6 @@ from dms.theme import (
     JOEL,
     JOEL_DARK,
     LIGHT,
-    ThemeController,
-    _status_accent_colors,
-    application_stylesheet,
     ensure_graph_color,
     graph_contrast_ratio,
     normalize_theme,

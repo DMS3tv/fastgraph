@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QSizePolicy, QStyle, QStyleOptionButton
 
 import dms.ui.measure_controller as measure_controller_module
 from dms.measure_queue import QueueState
-from dms.theme import DARK, DITHER, FASTGRAPH_95, FASTGRAPH_95_DARK, HACKERMAN_95, LIGHT
+from dms.theme_colors import DARK, DITHER, FASTGRAPH_95, FASTGRAPH_95_DARK, HACKERMAN_95, LIGHT
 from dms.two_channel import TwoChannelCurvePair
 from dms.ui.main_window import MainWindow
 

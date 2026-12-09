@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 )
 
 from dms.style_tokens import mode_tokens
-from dms.theme import mix_colors
+from dms.theme_colors import mix_colors
 
 
 class _ChevronStepButton(QAbstractButton):

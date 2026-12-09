@@ -266,6 +266,17 @@ class MainWindow(QMainWindow):
         """
         self._statusbar.showMessage(message)
 
+    def refresh_settings_view(self) -> None:
+        """Redraw the settings tab from the stored settings.
+
+        The settings widget is private to the window; controllers that change
+        settings ask for a redraw through this instead of reaching past it.
+        Guarded because brand-mode changes can fire before the widget exists.
+        """
+        settings_widget = getattr(self, "_settings_widget", None)
+        if settings_widget is not None:
+            settings_widget.refresh_from_settings()
+
     def open_present_window(self) -> PresentWindow:
         """Open the current Curator layers in a presentation window."""
         window = PresentWindow(self._settings, self._theme_controller)

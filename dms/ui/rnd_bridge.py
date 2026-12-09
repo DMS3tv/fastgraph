@@ -51,15 +51,6 @@ if TYPE_CHECKING:
 
 
 class RndBridge(QObject):
-    @property
-    def _widget(self) -> RnDWidget:
-        """The R&D tab this bridge drives.
-
-        The widget is built after the bridge, so it cannot be captured at
-        construction; this is the one place the window is asked for it.
-        """
-        return self._window._rnd_widget
-
     def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__(window)
         self._window = window
@@ -76,7 +67,10 @@ class RndBridge(QObject):
         )
         self._recovery.save_succeeded.connect(self._on_rnd_recovery_saved)
         self._recovery.save_failed.connect(self._on_rnd_recovery_failed)
+        # MainWindow builds the tab before the bridge, so the one hop to the
+        # tab's private attribute happens here, once, at construction.
         rnd = window._rnd_widget
+        self._widget: RnDWidget = rnd
         rnd.state_changed.connect(self._on_rnd_state_changed)
         rnd.selection_changed.connect(self._on_rnd_selection_changed)
         rnd.view_state_changed.connect(self._on_rnd_selection_changed)
@@ -88,10 +82,10 @@ class RndBridge(QObject):
         rnd.load_requested.connect(self.load_session)
         rnd.input_channel_changed.connect(window.devices.on_rnd_input_channel_changed)
         rnd.notes_expanded_changed.connect(
-            lambda expanded: window._settings.set("rnd_notes_expanded", bool(expanded))
+            lambda expanded: self._settings.set("rnd_notes_expanded", bool(expanded))
         )
         rnd.splitter_ratio_changed.connect(
-            lambda ratio: window._settings.set("rnd_splitter_ratio", float(ratio))
+            lambda ratio: self._settings.set("rnd_splitter_ratio", float(ratio))
         )
 
     def shutdown(self) -> None:
@@ -1054,7 +1048,7 @@ class RndBridge(QObject):
             )
             return False
         self._settings.set("rnd_session_directory", str(path.parent))
-        self._window._settings_widget.refresh_from_settings()
+        self._window.refresh_settings_view()
         self._window.show_status(f"Saved R&D session: {path}")
         logger.info("R&D session saved", extra={"source": "rnd", "details": {"path": str(path)}})
         self.dirty = False
@@ -1106,7 +1100,7 @@ class RndBridge(QObject):
             self._widget.merge_session(incoming)
             self.dirty = not self._widget.session.is_empty()
         self._settings.set("rnd_session_directory", str(Path(path_str).parent))
-        self._window._settings_widget.refresh_from_settings()
+        self._window.refresh_settings_view()
         self._window.show_status(f"Loaded R&D session: {path_str}")
         logger.info(
             "R&D session loaded",

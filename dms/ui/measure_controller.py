@@ -105,7 +105,6 @@ class MeasureController(QObject):
         self._window = window
         self._settings = settings
         self.curves_changed.connect(self._redraw)
-        settings = window._settings
         self.queue = MeasurementQueue(max_attempts=MAX_SWEEP_ATTEMPTS)
         # dB SPL without a calibration falls back to reference mode; the note
         # is shown once rather than after every sweep.
@@ -1586,7 +1585,7 @@ class MeasureController(QObject):
                 return
             if dont_show_again:
                 self._settings.set("confirm_clear_measurements", False)
-                self._window._settings_widget.refresh_from_settings()
+                self._window.refresh_settings_view()
 
         self.discard_all_measurements()
         self._window.show_status("All measurements cleared.")

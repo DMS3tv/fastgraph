@@ -588,7 +588,7 @@ class CommandController(QObject):
             self._window.measure_tab.queue_level_spin.blockSignals(False)
         if name in {"sample_rate", "buffer_size"}:
             self._window.devices.start_level_monitor()
-        self._window._settings_widget.refresh_from_settings()
+        self._window.refresh_settings_view()
 
     def _run_measure_command(self, args: list[str]) -> None:  # noqa: C901 - flat dispatch, one branch per command
         if args and args[0] == "start" and len(args) <= 3:

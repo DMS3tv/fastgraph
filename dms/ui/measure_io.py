@@ -206,8 +206,8 @@ class MeasureIO(QObject):
             )
             return False
         self.session_path = written
-        window._settings.set("measure_session_directory", str(written.parent))
-        window._settings_widget.refresh_from_settings()
+        self._settings.set("measure_session_directory", str(written.parent))
+        window.refresh_settings_view()
         self.clear_dirty()
         window.show_status(f"Saved Measure session: {written}")
         logger.info(
@@ -258,8 +258,8 @@ class MeasureIO(QObject):
 
         self._apply_measure_session(session)
         self.session_path = Path(path_str)
-        window._settings.set("measure_session_directory", str(Path(path_str).parent))
-        window._settings_widget.refresh_from_settings()
+        self._settings.set("measure_session_directory", str(Path(path_str).parent))
+        window.refresh_settings_view()
         self.clear_dirty()
         window.show_status(f"Loaded Measure session: {path_str}")
         logger.info(
@@ -332,7 +332,7 @@ class MeasureIO(QObject):
                 "reference.",
             )
             return
-        window._settings.set("measure_level_mode", wanted)
+        self._settings.set("measure_level_mode", wanted)
         window.measure.spl_uncalibrated_warned = False
         window.measure.sync_level_mode_combo()
 
@@ -392,7 +392,7 @@ class MeasureIO(QObject):
         window = self._window
         if not self.dirty:
             return True
-        if not bool(window._settings.get("confirm_discard_measurements")):
+        if not bool(self._settings.get("confirm_discard_measurements")):
             return True
         kept = (
             len(window.measure.two_channel_pairs)
@@ -485,7 +485,7 @@ class MeasureIO(QObject):
         if not chosen:
             return
         window.measure_tab.export_dir_input.setText(chosen)
-        window._settings.set("export_directory", chosen)
+        self._settings.set("export_directory", chosen)
 
     def resolve_export_path(
         self,
@@ -513,7 +513,7 @@ class MeasureIO(QObject):
                     return None
             return path
         default_dir = window.measure_tab.export_dir_input.text().strip() or str(
-            window._settings.get("export_directory") or ""
+            self._settings.get("export_directory") or ""
         )
         default_path = str(Path(default_dir) / filename) if default_dir else filename
         path_str, _ = QFileDialog.getSaveFileName(window, title, default_path, file_filter)
@@ -553,7 +553,7 @@ class MeasureIO(QObject):
             return
         export_dir = str(path.parent)
         window.measure_tab.export_dir_input.setText(export_dir)
-        window._settings.set("export_directory", export_dir)
+        self._settings.set("export_directory", export_dir)
 
         freqs, mag_db = curve
         try:
@@ -611,7 +611,7 @@ class MeasureIO(QObject):
             return
         export_dir = str(path.parent)
         window.measure_tab.export_dir_input.setText(export_dir)
-        window._settings.set("export_directory", export_dir)
+        self._settings.set("export_directory", export_dir)
 
         try:
             export_variation(
@@ -689,7 +689,7 @@ class MeasureIO(QObject):
             path = Path(configured).expanduser()
             if path.is_dir():
                 return path
-        saved = str(window._settings.get("export_directory") or "").strip()
+        saved = str(self._settings.get("export_directory") or "").strip()
         start = Path(saved).expanduser() if saved else Path.home()
         if not start.is_dir():
             start = start.parent if start.parent.is_dir() else Path.home()
@@ -702,7 +702,7 @@ class MeasureIO(QObject):
             return None
         directory = Path(selected)
         window.measure_tab.export_dir_input.setText(str(directory))
-        window._settings.set("export_directory", str(directory))
+        self._settings.set("export_directory", str(directory))
         return directory
 
     def _confirm_export_all_overwrite(self, conflicts: list[Path]) -> bool:
@@ -869,7 +869,7 @@ class MeasureIO(QObject):
             return
 
         window.measure_tab.export_dir_input.setText(str(directory))
-        window._settings.set("export_directory", str(directory))
+        self._settings.set("export_directory", str(directory))
         window.show_status(f"Exported all Measure files: {directory}")
         logger.info(
             "Export All completed",

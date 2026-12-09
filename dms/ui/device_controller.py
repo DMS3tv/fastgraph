@@ -187,14 +187,14 @@ class DeviceController(QObject):
             idx = window.measure_tab.out_dev_combo.findData(int(matched_output["index"]))
             if idx >= 0:
                 window.measure_tab.out_dev_combo.setCurrentIndex(idx)
-                window._settings.set("output_device", self.current_output_device_setting())
+                self._settings.set("output_device", self.current_output_device_setting())
                 if show_status:
                     window.show_status(
                         "Matched Windows input/output to the same audio driver backend."
                     )
                 return
         window.measure_tab.out_dev_combo.setCurrentIndex(-1)
-        window._settings.set("output_device", None)
+        self._settings.set("output_device", None)
         if show_status:
             window.show_status("No matching Windows output backend found for the selected input.")
 
@@ -227,12 +227,12 @@ class DeviceController(QObject):
         selected_out = (
             self.current_output_device_setting()
             if self.current_output_device() is not None
-            else window._settings.get("output_device")
+            else self._settings.get("output_device")
         )
         selected_in = (
             self.current_input_device_setting()
             if self.current_input_device() is not None
-            else window._settings.get("input_device")
+            else self._settings.get("input_device")
         )
         selected_ch = self.current_input_channel()
 
@@ -321,8 +321,8 @@ class DeviceController(QObject):
         self._refresh_channels(selected_ch=selected_ch)
         window.measure_tab.ch_combo.blockSignals(False)
 
-        window._settings.set("output_device", self.current_output_device_setting())
-        window._settings.set("input_device", self.current_input_device_setting())
+        self._settings.set("output_device", self.current_output_device_setting())
+        self._settings.set("input_device", self.current_input_device_setting())
 
         self._last_output_devices = out_signature
         self._last_input_devices = in_signature
@@ -381,13 +381,13 @@ class DeviceController(QObject):
         want_ch = (
             selected_ch
             if selected_ch is not None
-            else int(window._settings.get("input_channel") or 0)
+            else int(self._settings.get("input_channel") or 0)
         )
 
         if count > 0:
             want_ch = max(0, min(want_ch, count - 1))
             window.measure_tab.ch_combo.setCurrentIndex(want_ch)
-            window._settings.set("input_channel", want_ch)
+            self._settings.set("input_channel", want_ch)
             window.measure_tab.active_ch_label.setText(f"Active input channel: Ch {want_ch + 1}")
         else:
             window.measure_tab.active_ch_label.setText("Active input channel: —")
@@ -466,7 +466,7 @@ class DeviceController(QObject):
     def on_output_device_changed(self) -> None:
         window = self._window
         window.measure.stop_channel_balance()
-        window._settings.set("output_device", self.current_output_device_setting())
+        self._settings.set("output_device", self.current_output_device_setting())
         window._refresh_session_labels()
         window.measure.state_changed.emit()
         if (
@@ -480,7 +480,7 @@ class DeviceController(QObject):
     def on_input_device_changed(self) -> None:
         window = self._window
         window.measure.stop_channel_balance()
-        window._settings.set("input_device", self.current_input_device_setting())
+        self._settings.set("input_device", self.current_input_device_setting())
         self._sync_windows_output_to_input()
         self._refresh_channels()
         self.start_level_monitor()
@@ -502,7 +502,7 @@ class DeviceController(QObject):
 
     def on_channel_changed(self) -> None:
         window = self._window
-        window._settings.set("input_channel", self.current_input_channel())
+        self._settings.set("input_channel", self.current_input_channel())
         window.measure_tab.active_ch_label.setText(
             f"Active input channel: Ch {self.current_input_channel() + 1}"
         )
@@ -572,8 +572,8 @@ class DeviceController(QObject):
                 self.dual_level_monitor.start(
                     device_index=input_device,
                     device_label=self.current_input_device_label(),
-                    fs=int(window._settings.get("sample_rate")),
-                    buffer_size=int(window._settings.get("buffer_size")),
+                    fs=int(self._settings.get("sample_rate")),
+                    buffer_size=int(self._settings.get("buffer_size")),
                 )
                 window.measure_tab.level_status_label.setText("L")
                 window.measure_tab.level_status_label_2.setText("R")
@@ -582,8 +582,8 @@ class DeviceController(QObject):
                 device_index=input_device,
                 device_label=self.current_input_device_label(),
                 channel_index=self.current_input_channel(),
-                fs=int(window._settings.get("sample_rate")),
-                buffer_size=int(window._settings.get("buffer_size")),
+                fs=int(self._settings.get("sample_rate")),
+                buffer_size=int(self._settings.get("buffer_size")),
             )
             window.measure_tab.level_status_label.setText("RMS")
         except Exception as exc:
@@ -615,7 +615,7 @@ class DeviceController(QObject):
     def on_bluetooth_mode_changed(self, _state: int) -> None:
         window = self._window
         enabled = window._bluetooth_mode_toggle.isChecked()
-        window._settings.set("bluetooth_headphone_mode", enabled)
+        self._settings.set("bluetooth_headphone_mode", enabled)
         if enabled:
             self.apply_bluetooth_headphone_mode_settings(
                 notify=True,
@@ -640,10 +640,10 @@ class DeviceController(QObject):
         window = self._window
         updates = dict(BLUETOOTH_PROFILE_DEFAULTS)
         if preserve_standard:
-            current_profile = {key: window._settings.get(key) for key in updates}
+            current_profile = {key: self._settings.get(key) for key in updates}
             updates[PROFILE_SNAPSHOT_SETTING] = snapshot_measurement_profile(current_profile)
-        window._settings.update(updates)
-        window._settings_widget.refresh_from_settings()
+        self._settings.update(updates)
+        window.refresh_settings_view()
         if notify:
             window.show_status(
                 "Bluetooth mode applied: high latency, 512 buffer, and Bluetooth-safe timing thresholds."
@@ -652,16 +652,16 @@ class DeviceController(QObject):
     def _apply_standard_measurement_mode_settings(self) -> bool:
         window = self._window
         updates, used_fallback = restore_standard_profile_updates(
-            window._settings.get(PROFILE_SNAPSHOT_SETTING)
+            self._settings.get(PROFILE_SNAPSHOT_SETTING)
         )
         updates[PROFILE_SNAPSHOT_SETTING] = None
-        window._settings.update(updates)
-        window._settings_widget.refresh_from_settings()
+        self._settings.update(updates)
+        window.refresh_settings_view()
         return used_fallback
 
     def set_console_bluetooth_mode(self, enabled: bool) -> None:
         window = self._window
-        settings = window._settings
+        settings = self._settings
         current = bool(settings.get("bluetooth_headphone_mode"))
         if enabled == current:
             settings.set_session("bluetooth_headphone_mode", enabled)
@@ -683,7 +683,7 @@ class DeviceController(QObject):
         window._bluetooth_mode_toggle.blockSignals(True)
         window._bluetooth_mode_toggle.setChecked(enabled)
         window._bluetooth_mode_toggle.blockSignals(False)
-        window._settings_widget.refresh_from_settings()
+        window.refresh_settings_view()
 
     def calibrated_sensitivity(self) -> float | None:
         """Pa/FS for the selected input device, or None when uncalibrated.
@@ -716,8 +716,8 @@ class DeviceController(QObject):
             device_name=str(input_info["name"]),
             device_label=self.current_input_device_label(),
             channel=self.current_input_channel(),
-            fs=int(window._settings.get("sample_rate")),
-            buffer_size=int(window._settings.get("buffer_size")),
+            fs=int(self._settings.get("sample_rate")),
+            buffer_size=int(self._settings.get("buffer_size")),
             cal_store=window._cal_store,
             parent=window,
         )

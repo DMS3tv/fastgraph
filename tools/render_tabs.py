@@ -14,6 +14,10 @@ from pathlib import Path
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+# The first argument is a label baked into every file name, so a flag such as
+# --help would silently render all twelve tabs under a misleading suffix.
+if len(sys.argv) > 1 and sys.argv[1].startswith("-"):
+    raise SystemExit("usage: render_tabs.py [before|after] [output_dir]")
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else REPO / "build" / "renders"
 OUT.mkdir(parents=True, exist_ok=True)
 SUFFIX = sys.argv[1] if len(sys.argv) > 1 else "after"

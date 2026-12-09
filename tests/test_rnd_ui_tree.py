@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+import dms.ui.rnd_display as rnd_display_module
 import dms.ui.rnd_widget as rnd_widget_module
 from dms.processing import VariationBand
 from dms.rnd.models import RnDGroup
@@ -259,7 +260,7 @@ def test_rnd_smoothing_control_changes_displayed_curve(monkeypatch, make_main_wi
         calls.append(fraction)
         return freqs, mag_db + fraction
 
-    monkeypatch.setattr(rnd_widget_module, "smooth_fractional_octave", fake_smooth)
+    monkeypatch.setattr(rnd_display_module, "smooth_fractional_octave", fake_smooth)
     window._rnd_widget.session.smoothing_fraction = 12
 
     _freqs, mag = window._rnd_widget.displayed_measurement_curve(measurement)

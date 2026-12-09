@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import sys
 from collections.abc import Iterable
-from functools import lru_cache, partial
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
@@ -45,8 +44,7 @@ from dms.graph_display import (
     stipple_trace_pen,
     uses_retro_steps,
 )
-from dms.hrtf import HRTFCurve
-from dms.processing import DEFAULT_SMOOTHING, F_REF, VariationBand, smooth_fractional_octave
+from dms.processing import DEFAULT_SMOOTHING, F_REF, VariationBand
 from dms.rnd.models import (
     DEFAULT_COLORS,
     RnDGroup,
@@ -57,9 +55,13 @@ from dms.rnd.models import (
 from dms.rnd.photos import RnDPhotoStore
 from dms.style_tokens import tokens_for
 from dms.theme_colors import colors_for, ensure_graph_color, normalize_theme, theme_trace_palette
+from dms.ui import rnd_display
 from dms.ui.dual_plot_widget import _configure_plot_widget, _NoWheelPlotWidget
 from dms.ui.modern_button import ModernButton as QPushButton
 from dms.ui.modern_spinbox import ModernDoubleSpinBox as QDoubleSpinBox
+from dms.ui.rnd_display import (
+    cached_hrtf_curve,  # noqa: F401 - re-exported; a test calls it through rnd_widget
+)
 from dms.ui.rnd_photos_panel import RnDPhotosPanel
 from dms.ui.rounded_viewport import RoundedViewportFrame
 from dms.ui.theme_surface import DitherSurface
@@ -83,21 +85,6 @@ logger = logging.getLogger(__name__)
 
 #: Trailing " (3)" count suffix that group rows show after their name.
 _GROUP_COUNT_SUFFIX = re.compile(r"\s\(\d+\)$")
-
-
-def cached_hrtf_curve(path: str) -> HRTFCurve:
-    """Return a parsed ``HRTFCurve``, reusing one while the file is unchanged.
-
-    A redraw asks for the same handful of files once per measurement; without
-    the cache every one of those reads and interpolates the file again.
-    """
-    stat = os.stat(path)
-    return _parsed_hrtf_curve(str(path), stat.st_mtime_ns, stat.st_size)
-
-
-@lru_cache(maxsize=24)
-def _parsed_hrtf_curve(path: str, _mtime_ns: int, _size: int) -> HRTFCurve:
-    return HRTFCurve(path)
 
 
 def _configure_plot(plot: pg.PlotWidget) -> None:
@@ -541,12 +528,12 @@ class RnDWidget(QWidget):
             measurement.color = colors[(start_index + index) % len(colors)]
             if inherit_default_hrtf and not measurement.hrtf_path and self.session.hrtf_path:
                 measurement.hrtf_path = str(self.session.hrtf_path)
-                measurement.hrtf_name = self.session.hrtf_name or self._hrtf_label(
+                measurement.hrtf_name = self.session.hrtf_name or rnd_display.hrtf_label(
                     measurement.hrtf_path,
                     "",
                 )
             elif measurement.hrtf_path and not measurement.hrtf_name:
-                measurement.hrtf_name = self._hrtf_label(measurement.hrtf_path, "")
+                measurement.hrtf_name = rnd_display.hrtf_label(measurement.hrtf_path, "")
             self.session.measurements.append(measurement)
         if group is None:
             self.session.ungrouped_order.extend(item.id for item in measurements)
@@ -1805,7 +1792,7 @@ class RnDWidget(QWidget):
             bottom_variation = None
             if group.visible and group.variation_enabled:
                 measurements = [
-                    self._with_mag(measurement, self._display_mag(measurement, group))
+                    rnd_display.with_mag(measurement, self._display_mag(measurement, group))
                     for measurement in self._measurements_for_group_view(group, top=True)
                 ]
                 top_variation = group_variation(
@@ -1818,7 +1805,7 @@ class RnDWidget(QWidget):
                     variation_needs_more.add(group.name)
             if group.pinned and group.variation_enabled:
                 measurements = [
-                    self._with_mag(measurement, self._display_mag(measurement, group))
+                    rnd_display.with_mag(measurement, self._display_mag(measurement, group))
                     for measurement in self._measurements_for_group_view(group, top=False)
                 ]
                 bottom_variation = group_variation(
@@ -1852,7 +1839,7 @@ class RnDWidget(QWidget):
         delta_variations = []
         delta_needs_more = False
         if self.session.delta_mode_enabled:
-            delta_measurements, delta_variations, delta_needs_more = self._bottom_delta_items(
+            delta_measurements, delta_variations, delta_needs_more = rnd_display.bottom_delta_items(
                 bottom_items
             )
         self._plots.redraw(
@@ -1888,7 +1875,7 @@ class RnDWidget(QWidget):
     ) -> tuple[np.ndarray, np.ndarray]:
         freqs = np.array(measurement.freqs, dtype=float, copy=True)
         mag = self._display_mag(measurement, group)
-        return self._smooth_curve(freqs, mag)
+        return rnd_display.smooth_curve(freqs, mag, self.session.smoothing_fraction)
 
     def displayed_group_measurements(self, group: RnDGroup) -> list[RnDMeasurement]:
         measurements = (
@@ -1901,150 +1888,32 @@ class RnDWidget(QWidget):
             ]
         )
         return [
-            self._with_mag(
+            rnd_display.with_mag(
                 measurement,
                 self._display_mag(measurement, group),
             )
             for measurement in measurements
         ]
 
-    def _bottom_delta_items(
-        self,
-        items: list[tuple[str, object, object]],
-    ) -> tuple[
-        list[tuple[RnDMeasurement, np.ndarray, np.ndarray]],
-        list[
-            tuple[
-                RnDGroup,
-                VariationBand,
-            ]
-        ],
-        bool,
-    ]:
-        if len(items) < 2:
-            return [], [], True
-        _ref_kind, _ref_owner, ref_curve = items[0]
-        ref_freqs, ref_mag = self._delta_reference_curve(ref_curve)
-        measurement_deltas: list[tuple[RnDMeasurement, np.ndarray, np.ndarray]] = []
-        variation_deltas: list[
-            tuple[
-                RnDGroup,
-                VariationBand,
-            ]
-        ] = []
-        for kind, owner, curve in items[1:]:
-            if kind == "measurement":
-                freqs, mag = curve
-                ref = np.interp(freqs, ref_freqs, ref_mag)
-                measurement_deltas.append((owner, freqs, mag - ref))
-            else:
-                ref = np.interp(curve.freqs, ref_freqs, ref_mag)
-                variation_deltas.append(
-                    (
-                        owner,
-                        VariationBand(
-                            curve.freqs,
-                            curve.p10 - ref,
-                            curve.p25 - ref,
-                            curve.median - ref,
-                            curve.p75 - ref,
-                            curve.p90 - ref,
-                            None if curve.p0 is None else curve.p0 - ref,
-                            None if curve.p100 is None else curve.p100 - ref,
-                        ),
-                    )
-                )
-        return measurement_deltas, variation_deltas, False
-
-    @staticmethod
-    def _delta_reference_curve(curve: object) -> tuple[np.ndarray, np.ndarray]:
-        if len(curve) == 2:
-            freqs, mag = curve
-            return freqs, mag
-        return curve.freqs, curve.median
-
-    def _smooth_curve(self, freqs: np.ndarray, mag_db: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        fraction = int(self.session.smoothing_fraction or DEFAULT_SMOOTHING)
-        if fraction <= 0:
-            return freqs, mag_db
-        return smooth_fractional_octave(freqs, mag_db, fraction=fraction)
-
     def _display_mag(
         self, measurement: RnDMeasurement, group: RnDGroup | None = None
     ) -> np.ndarray:
-        mag = np.array(measurement.mag_db, dtype=float, copy=True)
-        hrtf_path = self.resolve_hrtf_path(measurement.hrtf_path, measurement.hrtf_name)
-        if hrtf_path:
-            try:
-                mag = cached_hrtf_curve(hrtf_path).apply(measurement.freqs, mag)
-            except Exception:
-                self._missing_hrtf_names.add(
-                    self._hrtf_label(measurement.hrtf_path, measurement.hrtf_name)
-                )
-        elif measurement.hrtf_path or measurement.hrtf_name:
-            self._missing_hrtf_names.add(
-                self._hrtf_label(measurement.hrtf_path, measurement.hrtf_name)
-            )
-        return mag + self.displayed_offset_db(measurement, group)
+        return rnd_display.display_mag(
+            measurement,
+            group,
+            session=self.session,
+            resolve_hrtf=self.resolve_hrtf_path,
+            missing_names=self._missing_hrtf_names,
+        )
 
     def displayed_offset_db(
         self, measurement: RnDMeasurement, group: RnDGroup | None = None
     ) -> float:
         """Vertical offset applied to the displayed curve: measurement plus group."""
-        offset = float(measurement.vertical_offset_db)
-        if group is None:
-            parent_id = self.session.parent_group_id(measurement.id)
-            group = self.session.group_by_id(parent_id) if parent_id is not None else None
-        if group is not None:
-            offset += float(group.vertical_offset_db)
-        return offset
-
-    @staticmethod
-    def _with_mag(measurement: RnDMeasurement, mag_db: np.ndarray) -> RnDMeasurement:
-        copy = RnDMeasurement(
-            id=measurement.id,
-            name=measurement.name,
-            freqs=measurement.freqs,
-            mag_db=np.array(mag_db, dtype=float, copy=True),
-            metadata=dict(measurement.metadata),
-            rig=measurement.rig,
-            input_device_label=measurement.input_device_label,
-            input_channel_index=measurement.input_channel_index,
-            input_channel_label=measurement.input_channel_label,
-            output_device_label=measurement.output_device_label,
-            timestamp=measurement.timestamp,
-            notes=measurement.notes,
-            change_status=measurement.change_status,
-            milestone=measurement.milestone,
-            top_visible=measurement.top_visible,
-            pinned=measurement.pinned,
-            color=measurement.color,
-            hrtf_path=measurement.hrtf_path,
-            hrtf_name=measurement.hrtf_name,
-            vertical_offset_db=measurement.vertical_offset_db,
-        )
-        return copy
+        return rnd_display.displayed_offset_db(measurement, group, self.session)
 
     def resolve_hrtf_path(self, path: str | None, name: str | None = "") -> str:
-        requested_path = str(path or "")
-        if requested_path and Path(requested_path).exists():
-            return requested_path
-        requested_name = str(name or "").strip()
-        fallback_name = Path(requested_path).stem if requested_path else ""
-        wanted = (requested_name or fallback_name).casefold()
-        if wanted:
-            for label, value in self._hrtf_options:
-                if value and label.casefold() == wanted:
-                    return value
-        return ""
-
-    @staticmethod
-    def _hrtf_label(path: str | None, name: str | None) -> str:
-        label = str(name or "").strip()
-        if label:
-            return label
-        requested_path = str(path or "")
-        return Path(requested_path).stem if requested_path else "Unknown"
+        return rnd_display.resolve_hrtf_path(path, name, self._hrtf_options)
 
     @staticmethod
     def _combo_hrtf_name(combo: QComboBox) -> str:
@@ -2067,7 +1936,7 @@ class RnDWidget(QWidget):
             return
         if requested_path and combo.findData(requested_path) >= 0:
             return
-        label = self._hrtf_label(requested_path, name)
+        label = rnd_display.hrtf_label(requested_path, name)
         combo.addItem(f"Missing: {label}", requested_path)
 
     @staticmethod

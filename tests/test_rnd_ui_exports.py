@@ -3,7 +3,7 @@ import pytest
 from helpers import rnd_measurement
 
 import dms.ui.rnd_bridge as rnd_bridge_module
-import dms.ui.rnd_widget as rnd_widget_module
+import dms.ui.rnd_display as rnd_display_module
 from dms.hrtf import HRTFCurve
 from dms.measure_queue import QueueState
 from dms.rnd.models import RnDGroup
@@ -83,7 +83,7 @@ def test_rnd_export_uses_selected_smoothing(tmp_path, monkeypatch, make_main_win
     def fake_export_curve(**kwargs):
         captured.update(kwargs)
 
-    monkeypatch.setattr(rnd_widget_module, "smooth_fractional_octave", fake_smooth)
+    monkeypatch.setattr(rnd_display_module, "smooth_fractional_octave", fake_smooth)
     monkeypatch.setattr(rnd_bridge_module, "export_curve", fake_export_curve)
 
     window.rnd._export_rnd_measurement(measurement, str(tmp_path / "smooth.txt"))

@@ -8,6 +8,7 @@ behavior can be characterized with synthetic Bluetooth-like recordings.
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import NoReturn
 
 import numpy as np
 
@@ -257,7 +258,7 @@ def _raise_alignment_error(
     end: EndMarkerResult | None = None,
     snr_db: float | None = None,
     integrity: SweepIntegrity | None = None,
-) -> None:
+) -> NoReturn:
     raise MeasurementAlignmentError(
         message,
         reason,
@@ -686,6 +687,83 @@ def _marker_peak_candidates(
     return candidates
 
 
+def _build_start_result(
+    start_idx: int,
+    sweep_start_candidate: int,
+    marker_locked_candidate: int | None,
+    start_conf: float,
+    start_marker_conf: float,
+    background_conf: float,
+    nextbest_conf: float,
+    peak_corr: float,
+) -> StartAlignmentResult:
+    """Assemble the result struct from the individual confidence reads."""
+    return StartAlignmentResult(
+        selected_sweep_start=int(start_idx),
+        sweep_correlation_candidate=int(sweep_start_candidate),
+        marker_locked_candidate=marker_locked_candidate,
+        start_confidence=float(start_conf),
+        start_marker_confidence=float(start_marker_conf),
+        background_confidence=float(background_conf),
+        nextbest_confidence=float(nextbest_conf),
+        peak_correlation=peak_corr,
+    )
+
+
+def _bluetooth_start_marker_lock(
+    rec: np.ndarray,
+    layout: MeasurementSignalLayout,
+    settings: AlignmentSettings,
+    start_idx: int,
+    min_start_conf: float,
+) -> tuple[float, int | None, int]:
+    """Move the sweep start onto the coded start marker when one locks.
+
+    Returns (marker confidence, locked candidate or None, possibly moved
+    start index). In standard mode, or without a start marker in the
+    layout, this changes nothing.
+    """
+    start_marker_conf = 0.0
+    marker_locked_candidate = None
+    if bool(settings.bluetooth_headphone_mode) and len(layout.start_marker) > 0:
+        start_marker_search = int(round(0.35 * layout.fs))
+        sm_lo = max(0, start_idx - start_marker_search)
+        sm_hi = min(len(rec), start_idx + start_marker_search + len(layout.start_marker))
+        sm_region = rec[sm_lo:sm_hi]
+        start_marker_match = None
+        for marker_template, _alternate_template, marker_stretch in _marker_template_variants(
+            layout.start_marker,
+            None,
+            True,
+        ):
+            sm_corr = _normalized_corr_valid(sm_region, marker_template)
+            if len(sm_corr) == 0:
+                continue
+            sm_offset = int(np.argmax(np.abs(sm_corr)))
+            candidate_conf = _peak_to_rms_confidence(sm_corr)
+            if start_marker_match is None or candidate_conf > start_marker_match[0]:
+                start_marker_match = (
+                    float(candidate_conf),
+                    sm_lo + sm_offset,
+                    len(marker_template),
+                    float(marker_stretch),
+                )
+
+        if start_marker_match is not None:
+            start_marker_conf, sm_idx, marker_len, marker_stretch = start_marker_match
+            if start_marker_conf >= max(3.5, min_start_conf * 0.7):
+                marker_locked_start = (
+                    sm_idx
+                    + marker_len
+                    + int(round(layout.start_marker_gap_samples * marker_stretch))
+                )
+                max_start_idx = len(rec) - layout.sweep_samples
+                if marker_locked_start <= max_start_idx:
+                    start_idx = marker_locked_start
+                    marker_locked_candidate = int(marker_locked_start)
+    return float(start_marker_conf), marker_locked_candidate, start_idx
+
+
 def find_start_alignment(
     rec_mono: np.ndarray,
     sweep: np.ndarray,
@@ -731,44 +809,9 @@ def find_start_alignment(
     if bluetooth_mode and min_start_conf > 0.0:
         min_start_conf = min(min_start_conf, 3.0)
 
-    start_marker_conf = 0.0
-    marker_locked_candidate = None
-    if bluetooth_mode and len(layout.start_marker) > 0:
-        start_marker_search = int(round(0.35 * layout.fs))
-        sm_lo = max(0, start_idx - start_marker_search)
-        sm_hi = min(len(rec), start_idx + start_marker_search + len(layout.start_marker))
-        sm_region = rec[sm_lo:sm_hi]
-        start_marker_match = None
-        for marker_template, _alternate_template, marker_stretch in _marker_template_variants(
-            layout.start_marker,
-            None,
-            True,
-        ):
-            sm_corr = _normalized_corr_valid(sm_region, marker_template)
-            if len(sm_corr) == 0:
-                continue
-            sm_offset = int(np.argmax(np.abs(sm_corr)))
-            candidate_conf = _peak_to_rms_confidence(sm_corr)
-            if start_marker_match is None or candidate_conf > start_marker_match[0]:
-                start_marker_match = (
-                    float(candidate_conf),
-                    sm_lo + sm_offset,
-                    len(marker_template),
-                    float(marker_stretch),
-                )
-
-        if start_marker_match is not None:
-            start_marker_conf, sm_idx, marker_len, marker_stretch = start_marker_match
-            if start_marker_conf >= max(3.5, min_start_conf * 0.7):
-                marker_locked_start = (
-                    sm_idx
-                    + marker_len
-                    + int(round(layout.start_marker_gap_samples * marker_stretch))
-                )
-                max_start_idx = len(rec) - sweep_n
-                if marker_locked_start <= max_start_idx:
-                    start_idx = marker_locked_start
-                    marker_locked_candidate = int(marker_locked_start)
+    start_marker_conf, marker_locked_candidate, start_idx = _bluetooth_start_marker_lock(
+        rec, layout, settings, start_idx, min_start_conf
+    )
 
     # Hard floor on the correlation coefficient: silence, hum, tones and
     # unrelated signals sit at 0.04 or below, valid sweeps at 0.39 or above.
@@ -789,15 +832,15 @@ def find_start_alignment(
             MeasurementFailureReason.LOW_START_CONFIDENCE,
             layout,
             settings,
-            start=StartAlignmentResult(
-                selected_sweep_start=int(start_idx),
-                sweep_correlation_candidate=int(sweep_start_candidate),
-                marker_locked_candidate=marker_locked_candidate,
-                start_confidence=float(start_conf),
-                start_marker_confidence=float(start_marker_conf),
-                background_confidence=float(conf_bg),
-                nextbest_confidence=float(conf_next),
-                peak_correlation=peak_corr,
+            start=_build_start_result(
+                start_idx,
+                sweep_start_candidate,
+                marker_locked_candidate,
+                start_conf,
+                start_marker_conf,
+                conf_bg,
+                conf_next,
+                peak_corr,
             ),
         )
 
@@ -811,34 +854,33 @@ def find_start_alignment(
         and start_conf < min_start_conf
         and marker_locked_candidate is None
     ):
-        start_result = StartAlignmentResult(
-            selected_sweep_start=int(start_idx),
-            sweep_correlation_candidate=int(sweep_start_candidate),
-            marker_locked_candidate=marker_locked_candidate,
-            start_confidence=float(start_conf),
-            start_marker_confidence=float(start_marker_conf),
-            background_confidence=float(conf_bg),
-            nextbest_confidence=float(conf_next),
-            peak_correlation=peak_corr,
-        )
         _raise_alignment_error(
             f"Low start-alignment confidence ({start_conf:.1f}; marker {start_marker_conf:.1f}). "
             "Please reduce noise, increase playback level, or use higher latency.",
             MeasurementFailureReason.LOW_START_CONFIDENCE,
             layout,
             settings,
-            start=start_result,
+            start=_build_start_result(
+                start_idx,
+                sweep_start_candidate,
+                marker_locked_candidate,
+                start_conf,
+                start_marker_conf,
+                conf_bg,
+                conf_next,
+                peak_corr,
+            ),
         )
 
-    return StartAlignmentResult(
-        selected_sweep_start=int(start_idx),
-        sweep_correlation_candidate=int(sweep_start_candidate),
-        marker_locked_candidate=marker_locked_candidate,
-        start_confidence=float(start_conf),
-        start_marker_confidence=float(start_marker_conf),
-        background_confidence=float(conf_bg),
-        nextbest_confidence=float(conf_next),
-        peak_correlation=peak_corr,
+    return _build_start_result(
+        start_idx,
+        sweep_start_candidate,
+        marker_locked_candidate,
+        start_conf,
+        start_marker_conf,
+        conf_bg,
+        conf_next,
+        peak_corr,
     )
 
 
@@ -904,6 +946,84 @@ def _tail_after_sweep(
     return np.asarray(rec[end_idx:stop]).astype(np.float32, copy=False)
 
 
+def _fallback_end_result(
+    end_result: EndMarkerResult | None,
+    settings: AlignmentSettings,
+    marker_failure_reason: str,
+    fallback_start: int,
+) -> EndMarkerResult | None:
+    """Build the end result for a sweep-correlation fallback, or None when
+    the failure cannot be papered over.
+
+    A reversed marker order means the recording is not what was played;
+    nothing downstream can be trusted. Weak chip agreement or a small
+    identity margin only means the markers are unusable for timing, which
+    is exactly the case the sweep-correlation fallback exists for.
+    """
+    if end_result is None:
+        return EndMarkerResult(
+            selected_sweep_start=fallback_start,
+            marker_1_start=-1,
+            marker_2_start=-1,
+            marker_confidence=0.0,
+            timing_error_samples=0,
+            timing_error_ms=0.0,
+            spacing_error_samples=0,
+        )
+    raw_marker_conf = (
+        end_result.raw_marker_confidence
+        if end_result.raw_marker_confidence is not None
+        else end_result.marker_confidence
+    )
+    strong_marker_conf_min = min(float(settings.end_marker_confidence_min), 2.5)
+    reversed_marker_order = (
+        raw_marker_conf >= 1.0
+        and end_result.marker_identity_ratio is not None
+        and end_result.marker_identity_ratio < 1.0
+    )
+    strong_invalid_drift = (
+        marker_failure_reason == MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE
+        and raw_marker_conf >= strong_marker_conf_min
+    )
+    if reversed_marker_order or strong_invalid_drift:
+        return None
+    return EndMarkerResult(
+        selected_sweep_start=fallback_start,
+        marker_1_start=end_result.marker_1_start,
+        marker_2_start=end_result.marker_2_start,
+        marker_confidence=end_result.marker_confidence,
+        timing_error_samples=end_result.timing_error_samples,
+        timing_error_ms=end_result.timing_error_ms,
+        spacing_error_samples=end_result.spacing_error_samples,
+        raw_marker_confidence=end_result.raw_marker_confidence,
+        marker_agreement=end_result.marker_agreement,
+        marker_identity_ratio=end_result.marker_identity_ratio,
+        marker_template_stretch=end_result.marker_template_stretch,
+    )
+
+
+def _fallback_acceptance_ok(
+    start_result: StartAlignmentResult,
+    sweep_rms: float,
+    snr_db: float,
+) -> bool:
+    """Whether the sweep-correlation evidence is strong enough to stand in
+    for unreliable end markers."""
+    sweep_conf_ok = start_result.start_confidence >= _BLUETOOTH_FALLBACK_MIN_SWEEP_CONFIDENCE
+    start_evidence_ok = (
+        start_result.start_confidence >= _BLUETOOTH_FALLBACK_STRONG_SWEEP_CONFIDENCE
+        or start_result.marker_locked_candidate is not None
+        or start_result.start_marker_confidence >= _BLUETOOTH_FALLBACK_MIN_START_MARKER_CONFIDENCE
+    )
+    return (
+        sweep_conf_ok
+        and start_evidence_ok
+        and snr_db >= _BLUETOOTH_FALLBACK_MIN_SNR_DB
+        and sweep_rms >= _BLUETOOTH_FALLBACK_MIN_SWEEP_RMS
+        and start_result.peak_correlation >= _BLUETOOTH_FALLBACK_MIN_PEAK_CORRELATION
+    )
+
+
 def _bluetooth_sweep_fallback_result(
     rec: np.ndarray,
     sweep: np.ndarray,
@@ -927,53 +1047,11 @@ def _bluetooth_sweep_fallback_result(
         nextbest_confidence=float(start_result.nextbest_confidence),
         peak_correlation=float(start_result.peak_correlation),
     )
-    fallback_end_result = end_result
-    if end_result is None:
-        fallback_end_result = EndMarkerResult(
-            selected_sweep_start=fallback_start,
-            marker_1_start=-1,
-            marker_2_start=-1,
-            marker_confidence=0.0,
-            timing_error_samples=0,
-            timing_error_ms=0.0,
-            spacing_error_samples=0,
-        )
-    else:
-        raw_marker_conf = (
-            end_result.raw_marker_confidence
-            if end_result.raw_marker_confidence is not None
-            else end_result.marker_confidence
-        )
-        strong_marker_conf_min = min(float(settings.end_marker_confidence_min), 2.5)
-        # A reversed marker order means the recording is not what was played;
-        # nothing downstream can be trusted. Weak chip agreement or a small
-        # identity margin only means the markers are unusable for timing,
-        # which is exactly the case the sweep-correlation fallback exists for.
-        reversed_marker_order = (
-            raw_marker_conf >= 1.0
-            and end_result.marker_identity_ratio is not None
-            and end_result.marker_identity_ratio < 1.0
-        )
-        strong_invalid_drift = (
-            marker_failure_reason == MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE
-            and raw_marker_conf >= strong_marker_conf_min
-        )
-        if reversed_marker_order or strong_invalid_drift:
-            return None
-
-        fallback_end_result = EndMarkerResult(
-            selected_sweep_start=fallback_start,
-            marker_1_start=end_result.marker_1_start,
-            marker_2_start=end_result.marker_2_start,
-            marker_confidence=end_result.marker_confidence,
-            timing_error_samples=end_result.timing_error_samples,
-            timing_error_ms=end_result.timing_error_ms,
-            spacing_error_samples=end_result.spacing_error_samples,
-            raw_marker_confidence=end_result.raw_marker_confidence,
-            marker_agreement=end_result.marker_agreement,
-            marker_identity_ratio=end_result.marker_identity_ratio,
-            marker_template_stretch=end_result.marker_template_stretch,
-        )
+    fallback_end_result = _fallback_end_result(
+        end_result, settings, marker_failure_reason, fallback_start
+    )
+    if fallback_end_result is None:
+        return None
 
     start_idx, end_idx = _validate_aligned_sweep_window(
         rec,
@@ -990,23 +1068,7 @@ def _bluetooth_sweep_fallback_result(
         start_idx,
         layout,
     )
-
-    sweep_conf_ok = (
-        fallback_start_result.start_confidence >= _BLUETOOTH_FALLBACK_MIN_SWEEP_CONFIDENCE
-    )
-    start_evidence_ok = (
-        fallback_start_result.start_confidence >= _BLUETOOTH_FALLBACK_STRONG_SWEEP_CONFIDENCE
-        or fallback_start_result.marker_locked_candidate is not None
-        or fallback_start_result.start_marker_confidence
-        >= _BLUETOOTH_FALLBACK_MIN_START_MARKER_CONFIDENCE
-    )
-    if (
-        not sweep_conf_ok
-        or not start_evidence_ok
-        or snr_db < _BLUETOOTH_FALLBACK_MIN_SNR_DB
-        or sweep_rms < _BLUETOOTH_FALLBACK_MIN_SWEEP_RMS
-        or fallback_start_result.peak_correlation < _BLUETOOTH_FALLBACK_MIN_PEAK_CORRELATION
-    ):
+    if not _fallback_acceptance_ok(fallback_start_result, sweep_rms, snr_db):
         return None
 
     # The fallback SNR uses marker-aware noise windows; derive the noise floor
@@ -1046,6 +1108,152 @@ def _bluetooth_sweep_fallback_result(
     )
 
 
+def _marker_peaks_in_region(
+    rec: np.ndarray,
+    layout: MeasurementSignalLayout,
+    marker: np.ndarray,
+    variants: list[tuple[np.ndarray, np.ndarray | None, float]],
+    expected_start: int,
+    marker_search: int,
+) -> list[tuple[int, float, float, float, int, float]]:
+    """Correlate one end marker's template variants around its expected start.
+
+    Returns peak candidates as absolute sample positions; a window too short
+    for the template simply yields no peaks.
+    """
+    search_start = max(0, expected_start - marker_search)
+    search_stop = min(len(rec), expected_start + marker_search + len(marker))
+    region = rec[search_start:search_stop]
+    peaks: list[tuple[int, float, float, float, int, float]] = []
+    for marker_template, alternate_template, marker_stretch in variants:
+        marker_corr = _normalized_corr_valid(region, marker_template)
+        peaks.extend(
+            _marker_peak_candidates(
+                marker_corr,
+                region,
+                marker_template,
+                alternate_template,
+                search_start,
+                expected_start,
+                layout.fs,
+                marker_stretch=marker_stretch,
+            )
+        )
+    return peaks
+
+
+def _score_marker_pairs(
+    peaks_1: list[tuple[int, float, float, float, int, float]],
+    peaks_2: list[tuple[int, float, float, float, int, float]],
+    cand: int,
+    expected_marker_1: int,
+    expected_marker_2: int,
+    layout: MeasurementSignalLayout,
+) -> list[tuple]:
+    """Score every first/second marker combination for one start candidate.
+
+    Each result is a tuple ordered (score, cand, marker_start_1,
+    marker_start_2, timing_err, marker_conf, spacing_err, agreement,
+    identity_ratio, stretch_1, stretch_2).
+    """
+    penalty_unit = max(1.0, 0.01 * layout.fs)
+    pair_results: list[tuple] = []
+    for (
+        marker_start_1,
+        marker_conf_1,
+        agreement_1,
+        identity_1,
+        marker_len_1,
+        stretch_1,
+    ) in peaks_1:
+        for (
+            marker_start_2,
+            marker_conf_2,
+            agreement_2,
+            identity_2,
+            _marker_len_2,
+            stretch_2,
+        ) in peaks_2:
+            spacing_stretch = 0.5 * (stretch_1 + stretch_2)
+            spacing_expected = marker_len_1 + int(
+                round(layout.end_marker_pair_gap_samples * spacing_stretch)
+            )
+            spacing_observed = marker_start_2 - marker_start_1
+            if spacing_observed <= 0:
+                continue
+
+            timing_err_1 = abs(marker_start_1 - expected_marker_1)
+            timing_err_2 = abs(marker_start_2 - expected_marker_2)
+            timing_err = max(timing_err_1, timing_err_2)
+            spacing_err = abs(spacing_observed - spacing_expected)
+            marker_conf = min(marker_conf_1, marker_conf_2)
+            agreement = min(agreement_1, agreement_2)
+            identity_ratio = min(identity_1, identity_2)
+            identity_penalty = max(0.0, 1.2 - identity_ratio) * 8.0
+            score = (
+                marker_conf
+                - (timing_err / penalty_unit)
+                - (spacing_err / penalty_unit)
+                + (2.0 * agreement)
+                - identity_penalty
+            )
+            pair_results.append(
+                (
+                    score,
+                    cand,
+                    marker_start_1,
+                    marker_start_2,
+                    timing_err,
+                    marker_conf,
+                    spacing_err,
+                    agreement,
+                    identity_ratio,
+                    stretch_1,
+                    stretch_2,
+                )
+            )
+    return pair_results
+
+
+def _choose_marker_pair(
+    pair_results: list[tuple],
+    end_conf_min: float,
+    max_reasonable_spacing_error: int,
+) -> tuple:
+    """Pick the pair to report.
+
+    The best score wins by default; a viable pair (enough confidence,
+    agreement and identity) that scores strongly enough is preferred, with
+    acceptable spacing above all.
+    """
+    best_result = max(pair_results, key=lambda result: result[0])
+    viable_results = [
+        result
+        for result in pair_results
+        if (
+            result[5] >= max(1.8, end_conf_min * 0.85)
+            and result[7] >= _MARKER_MIN_AGREEMENT
+            and result[8] >= _MARKER_MIN_IDENTITY_RATIO
+        )
+    ]
+    best_err_result = None
+    if viable_results:
+        max_viable_conf = max(result[5] for result in viable_results)
+        strong_results = [
+            result for result in viable_results if result[5] >= max(1.8, 0.60 * max_viable_conf)
+        ]
+        best_err_result = min(
+            strong_results,
+            key=lambda result: (
+                result[6] > max_reasonable_spacing_error,
+                result[4],
+                result[6],
+                -result[5],
+            ),
+        )
+    return best_err_result if best_err_result is not None else best_result
+
+
 def find_end_markers(
     rec_mono: np.ndarray,
     layout: MeasurementSignalLayout,
@@ -1077,7 +1285,6 @@ def find_end_markers(
     if bool(settings.bluetooth_headphone_mode):
         end_conf_min = min(end_conf_min, 2.5)
 
-    pair_results = []
     marker_1 = layout.end_marker
     marker_2 = getattr(layout, "end_marker_2", layout.end_marker)
     marker_1_variants = _marker_template_variants(
@@ -1091,106 +1298,25 @@ def find_end_markers(
         bool(settings.bluetooth_headphone_mode),
     )
     max_reasonable_spacing_error = int(round(960.0 * float(layout.fs) / 48000.0))
+    pair_results: list[tuple] = []
     for cand in candidates:
         expected_marker_1 = cand + sweep_n + layout.end_marker_gap_samples
         expected_marker_2 = expected_marker_1 + len(marker_1) + layout.end_marker_pair_gap_samples
 
-        search_start_1 = max(0, expected_marker_1 - marker_search)
-        search_stop_1 = min(len(rec), expected_marker_1 + marker_search + len(marker_1))
-        marker_region_1 = rec[search_start_1:search_stop_1]
-        peaks_1 = []
-        for marker_template, alternate_template, marker_stretch in marker_1_variants:
-            marker_corr_1 = _normalized_corr_valid(marker_region_1, marker_template)
-            if len(marker_corr_1) == 0:
-                continue
-            peaks_1.extend(
-                _marker_peak_candidates(
-                    marker_corr_1,
-                    marker_region_1,
-                    marker_template,
-                    alternate_template,
-                    search_start_1,
-                    expected_marker_1,
-                    layout.fs,
-                    marker_stretch=marker_stretch,
-                )
-            )
+        peaks_1 = _marker_peaks_in_region(
+            rec, layout, marker_1, marker_1_variants, expected_marker_1, marker_search
+        )
         if not peaks_1:
             continue
 
-        search_start_2 = max(0, expected_marker_2 - marker_search)
-        search_stop_2 = min(len(rec), expected_marker_2 + marker_search + len(marker_2))
-        marker_region_2 = rec[search_start_2:search_stop_2]
-        peaks_2 = []
-        for marker_template, alternate_template, marker_stretch in marker_2_variants:
-            marker_corr_2 = _normalized_corr_valid(marker_region_2, marker_template)
-            peaks_2.extend(
-                _marker_peak_candidates(
-                    marker_corr_2,
-                    marker_region_2,
-                    marker_template,
-                    alternate_template,
-                    search_start_2,
-                    expected_marker_2,
-                    layout.fs,
-                    marker_stretch=marker_stretch,
-                )
+        peaks_2 = _marker_peaks_in_region(
+            rec, layout, marker_2, marker_2_variants, expected_marker_2, marker_search
+        )
+        pair_results.extend(
+            _score_marker_pairs(
+                peaks_1, peaks_2, cand, expected_marker_1, expected_marker_2, layout
             )
-
-        penalty_unit = max(1.0, 0.01 * layout.fs)
-        for (
-            marker_start_1,
-            marker_conf_1,
-            agreement_1,
-            identity_1,
-            marker_len_1,
-            stretch_1,
-        ) in peaks_1:
-            for (
-                marker_start_2,
-                marker_conf_2,
-                agreement_2,
-                identity_2,
-                _marker_len_2,
-                stretch_2,
-            ) in peaks_2:
-                spacing_stretch = 0.5 * (stretch_1 + stretch_2)
-                spacing_expected = marker_len_1 + int(
-                    round(layout.end_marker_pair_gap_samples * spacing_stretch)
-                )
-                spacing_observed = marker_start_2 - marker_start_1
-                if spacing_observed <= 0:
-                    continue
-
-                timing_err_1 = abs(marker_start_1 - expected_marker_1)
-                timing_err_2 = abs(marker_start_2 - expected_marker_2)
-                timing_err = max(timing_err_1, timing_err_2)
-                spacing_err = abs(spacing_observed - spacing_expected)
-                marker_conf = min(marker_conf_1, marker_conf_2)
-                agreement = min(agreement_1, agreement_2)
-                identity_ratio = min(identity_1, identity_2)
-                identity_penalty = max(0.0, 1.2 - identity_ratio) * 8.0
-                score = (
-                    marker_conf
-                    - (timing_err / penalty_unit)
-                    - (spacing_err / penalty_unit)
-                    + (2.0 * agreement)
-                    - identity_penalty
-                )
-                result = (
-                    score,
-                    cand,
-                    marker_start_1,
-                    marker_start_2,
-                    timing_err,
-                    marker_conf,
-                    spacing_err,
-                    agreement,
-                    identity_ratio,
-                    stretch_1,
-                    stretch_2,
-                )
-                pair_results.append(result)
+        )
 
     if not pair_results:
         _raise_alignment_error(
@@ -1201,33 +1327,7 @@ def find_end_markers(
             start=start_result,
         )
 
-    best_result = max(pair_results, key=lambda result: result[0])
-    viable_results = [
-        result
-        for result in pair_results
-        if (
-            result[5] >= max(1.8, end_conf_min * 0.85)
-            and result[7] >= _MARKER_MIN_AGREEMENT
-            and result[8] >= _MARKER_MIN_IDENTITY_RATIO
-        )
-    ]
-    best_err_result = None
-    if viable_results:
-        max_viable_conf = max(result[5] for result in viable_results)
-        strong_results = [
-            result for result in viable_results if result[5] >= max(1.8, 0.60 * max_viable_conf)
-        ]
-        best_err_result = min(
-            strong_results,
-            key=lambda result: (
-                result[6] > max_reasonable_spacing_error,
-                result[4],
-                result[6],
-                -result[5],
-            ),
-        )
-
-    chosen = best_err_result if best_err_result is not None else best_result
+    chosen = _choose_marker_pair(pair_results, end_conf_min, max_reasonable_spacing_error)
     (
         _score,
         start_idx,
@@ -1382,7 +1482,7 @@ def _enforce_sweep_integrity(
 def _low_snr_warning(
     settings: AlignmentSettings,
     snr_db: float,
-) -> tuple[str | None, str | None]:
+) -> tuple[MeasurementWarningReason | None, str | None]:
     warn_db = float(settings.snr_warn_db)
     if warn_db > 0.0 and snr_db < warn_db:
         return (
@@ -1430,59 +1530,188 @@ def _estimate_bluetooth_fallback_snr_db(
     return 0.0
 
 
-def align_recording_to_layout(
-    rec_mono: np.ndarray,
+@dataclass(frozen=True)
+class _BluetoothAcceptance:
+    """The threshold set Bluetooth mode gates the end markers with.
+
+    All five numbers are fixed by settings and layout; computing them once
+    keeps the gate decisions readable and provably identical between the
+    checks that consult them.
+    """
+
+    end_conf_min: float
+    max_spacing_error_samples: int
+    max_drift_samples: int
+    marginal_ceiling_samples: int
+    can_accept_marginal: bool
+
+
+def _bluetooth_acceptance(
+    layout: MeasurementSignalLayout,
+    settings: AlignmentSettings,
+    start_result: StartAlignmentResult,
+    end_result: EndMarkerResult,
+) -> _BluetoothAcceptance:
+    # Only Bluetooth mode reaches this; standard mode never sees markers.
+    end_conf_min = min(float(settings.end_marker_confidence_min), 2.5)
+    marker_conf = end_result.marker_confidence
+    max_spacing_error_samples = int(round(960.0 * float(layout.fs) / 48000.0))
+    max_drift_samples = int(round((float(settings.timing_drift_max_ms) / 1000.0) * layout.fs))
+    marginal_ceiling_samples = int(round(0.160 * layout.fs))
+    bluetooth_marginal_floor = 2.0
+    bluetooth_start_evidence_ok = start_result.start_confidence >= 3.0 and (
+        start_result.marker_locked_candidate is not None
+        or start_result.start_marker_confidence >= 3.5
+    )
+    can_accept_bluetooth_marginal = (
+        end_result.timing_error_samples <= marginal_ceiling_samples
+        and bluetooth_start_evidence_ok
+        and end_result.spacing_error_samples <= max_spacing_error_samples
+        and marker_conf >= bluetooth_marginal_floor
+        and (end_result.timing_error_samples > max_drift_samples or marker_conf < end_conf_min)
+    )
+    return _BluetoothAcceptance(
+        end_conf_min=end_conf_min,
+        max_spacing_error_samples=max_spacing_error_samples,
+        max_drift_samples=max_drift_samples,
+        marginal_ceiling_samples=marginal_ceiling_samples,
+        can_accept_marginal=can_accept_bluetooth_marginal,
+    )
+
+
+def _bluetooth_fallback_or_raise(
+    rec: np.ndarray,
     sweep: np.ndarray,
     layout: MeasurementSignalLayout,
     settings: AlignmentSettings,
+    start_result: StartAlignmentResult,
+    end_result: EndMarkerResult,
+    reason: str,
+    message: str,
+    snr_db: float,
+    integrity: SweepIntegrity,
 ) -> MeasurementAlignmentResult:
-    rec = np.asarray(rec_mono)
-    if len(rec) < layout.sweep_samples:
-        _raise_alignment_error(
-            "Recording shorter than expected.",
-            MeasurementFailureReason.SHORT_RECORDING,
-            layout,
-            settings,
-        )
-    if not np.all(np.isfinite(rec)):
-        _raise_alignment_error(
-            "Recording contains invalid samples. Check the input device and retry.",
-            MeasurementFailureReason.INVALID_RECORDING,
-            layout,
-            settings,
-        )
+    """Try the sweep-correlation fallback for an end-marker failure.
 
-    start_result = find_start_alignment(rec, sweep, layout, settings)
-    bluetooth_mode = bool(settings.bluetooth_headphone_mode)
-    if not bluetooth_mode:
-        end_result = _standard_mode_end_result(start_result)
-        start_idx, end_idx = _validate_aligned_sweep_window(
-            rec, layout, settings, start_result, end_result
-        )
-        sweep_rec = rec[start_idx:end_idx].astype(np.float32, copy=False)
-        noise_rms = _noise_floor_rms(rec, end_idx, start_idx, layout.fs)
-        snr_db = _ratio_db(_rms(sweep_rec), noise_rms)
-        integrity = compute_sweep_integrity(sweep_rec, noise_rms)
-        _enforce_sweep_integrity(layout, settings, start_result, integrity, snr_db)
-        warning_reason, warning_message = _low_snr_warning(settings, snr_db)
-        return MeasurementAlignmentResult(
-            aligned_recording=sweep_rec,
-            aligned_recording_tail=_tail_after_sweep(rec, end_idx, layout, settings),
+    Returns the fallback result when the markers can be discarded, and
+    otherwise raises with the marker evidence attached. Never returns None.
+    """
+    fallback = _bluetooth_sweep_fallback_result(
+        rec=rec,
+        sweep=sweep,
+        layout=layout,
+        settings=settings,
+        start_result=start_result,
+        marker_failure_reason=reason,
+        end_result=end_result,
+    )
+    if fallback is not None:
+        return fallback
+    _raise_alignment_error(
+        message,
+        reason,
+        layout,
+        settings,
+        start=start_result,
+        end=end_result,
+        snr_db=snr_db,
+        integrity=integrity,
+    )
+
+
+def _end_result_with_confidence_floor(
+    end_result: EndMarkerResult,
+    floor: float,
+) -> EndMarkerResult:
+    """Report a clean pass with the marker confidence lifted to the floor.
+
+    The raw value stays in diagnostics; only the reported confidence is
+    raised, so downstream consumers see a passing marker.
+    """
+    marker_conf = max(float(end_result.marker_confidence), floor)
+    return EndMarkerResult(
+        selected_sweep_start=end_result.selected_sweep_start,
+        marker_1_start=end_result.marker_1_start,
+        marker_2_start=end_result.marker_2_start,
+        marker_confidence=float(marker_conf),
+        timing_error_samples=end_result.timing_error_samples,
+        timing_error_ms=end_result.timing_error_ms,
+        spacing_error_samples=end_result.spacing_error_samples,
+        raw_marker_confidence=end_result.raw_marker_confidence,
+        marker_agreement=end_result.marker_agreement,
+        marker_identity_ratio=end_result.marker_identity_ratio,
+        marker_template_stretch=end_result.marker_template_stretch,
+    )
+
+
+def _align_standard_mode(
+    rec: np.ndarray,
+    layout: MeasurementSignalLayout,
+    settings: AlignmentSettings,
+    start_result: StartAlignmentResult,
+) -> MeasurementAlignmentResult:
+    """Standard mode: the sweep correlation locates the start; there are no
+    end markers to find, so the window is validated and measured directly."""
+    end_result = _standard_mode_end_result(start_result)
+    start_idx, end_idx = _validate_aligned_sweep_window(
+        rec, layout, settings, start_result, end_result
+    )
+    sweep_rec = rec[start_idx:end_idx].astype(np.float32, copy=False)
+    noise_rms = _noise_floor_rms(rec, end_idx, start_idx, layout.fs)
+    snr_db = _ratio_db(_rms(sweep_rec), noise_rms)
+    integrity = compute_sweep_integrity(sweep_rec, noise_rms)
+    _enforce_sweep_integrity(layout, settings, start_result, integrity, snr_db)
+    warning_reason, warning_message = _low_snr_warning(settings, snr_db)
+    return MeasurementAlignmentResult(
+        aligned_recording=sweep_rec,
+        aligned_recording_tail=_tail_after_sweep(rec, end_idx, layout, settings),
+        start=start_result,
+        end=end_result,
+        snr_db=float(snr_db),
+        diagnostics=_diagnostics_from_results(
+            layout=layout,
+            settings=settings,
             start=start_result,
-            end=end_result,
+            end=None,
             snr_db=float(snr_db),
-            diagnostics=_diagnostics_from_results(
-                layout=layout,
-                settings=settings,
-                start=start_result,
-                end=None,
-                snr_db=float(snr_db),
-                warning_reason=warning_reason,
-                warning_message=warning_message,
-                integrity=integrity,
-            ),
-        )
+            warning_reason=warning_reason,
+            warning_message=warning_message,
+            integrity=integrity,
+        ),
+    )
 
+
+def _bluetooth_level_evidence(
+    rec: np.ndarray,
+    sweep_rec: np.ndarray,
+    end_result: EndMarkerResult,
+    layout: MeasurementSignalLayout,
+) -> tuple[float, SweepIntegrity]:
+    """Measure the sweep's level against the noise after the markers.
+
+    Computed before any marker decision so that every failure carries SNR
+    and integrity metrics in its diagnostics.
+    """
+    noise_rms = _noise_floor_rms(
+        rec,
+        end_result.marker_2_start + len(getattr(layout, "end_marker_2", layout.end_marker)),
+        end_result.selected_sweep_start,
+        layout.fs,
+    )
+    snr_db = _ratio_db(_rms(sweep_rec), noise_rms)
+    integrity = compute_sweep_integrity(sweep_rec, noise_rms)
+    return snr_db, integrity
+
+
+def _align_bluetooth_mode(
+    rec: np.ndarray,
+    sweep: np.ndarray,
+    layout: MeasurementSignalLayout,
+    settings: AlignmentSettings,
+    start_result: StartAlignmentResult,
+) -> MeasurementAlignmentResult:
+    """Bluetooth mode: coded end markers verify the timing, and an
+    unreliable marker pair falls back to the sweep-correlation start."""
     try:
         end_result = find_end_markers(rec, layout, settings, start_result)
     except MeasurementAlignmentError as exc:
@@ -1502,87 +1731,44 @@ def align_recording_to_layout(
         rec, layout, settings, start_result, end_result
     )
     sweep_rec = rec[start_idx:end_idx].astype(np.float32, copy=False)
-    # Level evidence is computed before any marker decision so that every
-    # failure below carries SNR and integrity metrics in its diagnostics.
-    noise_rms = _noise_floor_rms(
-        rec,
-        end_result.marker_2_start + len(getattr(layout, "end_marker_2", layout.end_marker)),
-        end_result.selected_sweep_start,
-        layout.fs,
-    )
-    snr_db = _ratio_db(_rms(sweep_rec), noise_rms)
-    integrity = compute_sweep_integrity(sweep_rec, noise_rms)
+    snr_db, integrity = _bluetooth_level_evidence(rec, sweep_rec, end_result, layout)
 
-    # Only Bluetooth mode reaches this point; standard mode returned above.
-    end_conf_min = min(float(settings.end_marker_confidence_min), 2.5)
+    acceptance = _bluetooth_acceptance(layout, settings, start_result, end_result)
     marker_conf = end_result.marker_confidence
-    max_spacing_error_samples = int(round(960.0 * float(layout.fs) / 48000.0))
-    max_drift_samples = int(round((float(settings.timing_drift_max_ms) / 1000.0) * layout.fs))
-    marginal_ceiling_samples = int(round(0.160 * layout.fs))
-    bluetooth_marginal_floor = 2.0
-    bluetooth_start_evidence_ok = start_result.start_confidence >= 3.0 and (
-        start_result.marker_locked_candidate is not None
-        or start_result.start_marker_confidence >= 3.5
-    )
-    can_accept_bluetooth_marginal = (
-        end_result.timing_error_samples <= marginal_ceiling_samples
-        and bluetooth_start_evidence_ok
-        and end_result.spacing_error_samples <= max_spacing_error_samples
-        and marker_conf >= bluetooth_marginal_floor
-        and (end_result.timing_error_samples > max_drift_samples or marker_conf < end_conf_min)
-    )
-    if marker_conf < end_conf_min and not can_accept_bluetooth_marginal:
-        fallback = _bluetooth_sweep_fallback_result(
-            rec=rec,
-            sweep=sweep,
-            layout=layout,
-            settings=settings,
-            start_result=start_result,
-            marker_failure_reason=MeasurementFailureReason.LOW_END_MARKER_CONFIDENCE,
-            end_result=end_result,
-        )
-        if fallback is not None:
-            return fallback
-        _raise_alignment_error(
+    if marker_conf < acceptance.end_conf_min and not acceptance.can_accept_marginal:
+        return _bluetooth_fallback_or_raise(
+            rec,
+            sweep,
+            layout,
+            settings,
+            start_result,
+            end_result,
+            MeasurementFailureReason.LOW_END_MARKER_CONFIDENCE,
             f"Low end-marker confidence ({marker_conf:.1f}). "
             "Timing reliability is low; retrying is recommended.",
-            MeasurementFailureReason.LOW_END_MARKER_CONFIDENCE,
-            layout,
-            settings,
-            start=start_result,
-            end=end_result,
-            snr_db=snr_db,
-            integrity=integrity,
+            snr_db,
+            integrity,
         )
 
-    if end_result.spacing_error_samples > max_spacing_error_samples:
+    if end_result.spacing_error_samples > acceptance.max_spacing_error_samples:
         ms = 1000.0 * end_result.timing_error_samples / float(layout.fs)
-        fallback = _bluetooth_sweep_fallback_result(
-            rec=rec,
-            sweep=sweep,
-            layout=layout,
-            settings=settings,
-            start_result=start_result,
-            marker_failure_reason=MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE,
-            end_result=end_result,
-        )
-        if fallback is not None:
-            return fallback
-        _raise_alignment_error(
+        return _bluetooth_fallback_or_raise(
+            rec,
+            sweep,
+            layout,
+            settings,
+            start_result,
+            end_result,
+            MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE,
             f"Timing drift too large ({ms:.1f} ms). "
             "Please retry; Bluetooth marker spacing was unstable.",
-            MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE,
-            layout,
-            settings,
-            start=start_result,
-            end=end_result,
-            snr_db=snr_db,
-            integrity=integrity,
+            snr_db,
+            integrity,
         )
 
-    warning_reason = None
+    warning_reason: MeasurementWarningReason | None = None
     warning_message = None
-    if can_accept_bluetooth_marginal:
+    if acceptance.can_accept_marginal:
         ms = 1000.0 * end_result.timing_error_samples / float(layout.fs)
         warning_reason = MeasurementWarningReason.BLUETOOTH_MARGINAL_DRIFT
         warning_message = (
@@ -1590,46 +1776,24 @@ def align_recording_to_layout(
             f"end confidence {marker_conf:.1f}). "
             "Review repeatability before keeping this measurement."
         )
-    elif end_result.timing_error_samples > max_drift_samples:
+    elif end_result.timing_error_samples > acceptance.max_drift_samples:
         ms = 1000.0 * end_result.timing_error_samples / float(layout.fs)
-        fallback = _bluetooth_sweep_fallback_result(
-            rec=rec,
-            sweep=sweep,
-            layout=layout,
-            settings=settings,
-            start_result=start_result,
-            marker_failure_reason=MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE,
-            end_result=end_result,
-        )
-        if fallback is not None:
-            return fallback
         hint = "Please retry; Bluetooth timing jitter exceeded the current tolerance."
-        _raise_alignment_error(
-            f"Timing drift too large ({ms:.1f} ms). {hint}",
-            MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE,
+        return _bluetooth_fallback_or_raise(
+            rec,
+            sweep,
             layout,
             settings,
-            start=start_result,
-            end=end_result,
-            snr_db=snr_db,
-            integrity=integrity,
+            start_result,
+            end_result,
+            MeasurementFailureReason.TIMING_DRIFT_TOO_LARGE,
+            f"Timing drift too large ({ms:.1f} ms). {hint}",
+            snr_db,
+            integrity,
         )
 
     if warning_reason is None:
-        marker_conf = max(marker_conf, end_conf_min)
-    end_result = EndMarkerResult(
-        selected_sweep_start=end_result.selected_sweep_start,
-        marker_1_start=end_result.marker_1_start,
-        marker_2_start=end_result.marker_2_start,
-        marker_confidence=float(marker_conf),
-        timing_error_samples=end_result.timing_error_samples,
-        timing_error_ms=end_result.timing_error_ms,
-        spacing_error_samples=end_result.spacing_error_samples,
-        raw_marker_confidence=end_result.raw_marker_confidence,
-        marker_agreement=end_result.marker_agreement,
-        marker_identity_ratio=end_result.marker_identity_ratio,
-        marker_template_stretch=end_result.marker_template_stretch,
-    )
+        end_result = _end_result_with_confidence_floor(end_result, acceptance.end_conf_min)
 
     _enforce_sweep_integrity(
         layout, settings, start_result, integrity, snr_db, end_result=end_result
@@ -1653,3 +1817,38 @@ def align_recording_to_layout(
             integrity=integrity,
         ),
     )
+
+
+def align_recording_to_layout(
+    rec_mono: np.ndarray,
+    sweep: np.ndarray,
+    layout: MeasurementSignalLayout,
+    settings: AlignmentSettings,
+) -> MeasurementAlignmentResult:
+    """Align a recorded measurement to its layout and gate it.
+
+    Standard mode trusts the sweep correlation alone. Bluetooth mode adds
+    coded end markers, discards a marker pair it cannot trust, and falls
+    back to the sweep-correlation start when the fallback evidence holds.
+    The gating rules are specified in docs/adr/0004-alignment-gating.md.
+    """
+    rec = np.asarray(rec_mono)
+    if len(rec) < layout.sweep_samples:
+        _raise_alignment_error(
+            "Recording shorter than expected.",
+            MeasurementFailureReason.SHORT_RECORDING,
+            layout,
+            settings,
+        )
+    if not np.all(np.isfinite(rec)):
+        _raise_alignment_error(
+            "Recording contains invalid samples. Check the input device and retry.",
+            MeasurementFailureReason.INVALID_RECORDING,
+            layout,
+            settings,
+        )
+
+    start_result = find_start_alignment(rec, sweep, layout, settings)
+    if not bool(settings.bluetooth_headphone_mode):
+        return _align_standard_mode(rec, layout, settings, start_result)
+    return _align_bluetooth_mode(rec, sweep, layout, settings, start_result)

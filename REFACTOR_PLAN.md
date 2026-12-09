@@ -156,7 +156,8 @@ the token substitution. Watch `tests/test_theme.py`, which snapshots the
 generated sheet on purpose and must be re-pointed rather than weakened.
 
 **Acceptance.** `theme.py` under ~400 lines — **met on 2026-12-10 at
-`7991b56`, 352 lines**: the colour layer beneath the stylesheets (theme
+`7991b56`, 353 lines** (the commit message says 352; the file at that commit
+is 353): the colour layer beneath the stylesheets (theme
 identity, the colour dict, contrast maths, palettes) moved to
 `dms/theme_colors.py` unchanged, which is what the remaining "token
 plumbing" was; the CSS itself had left in `a199655`. Note for the next
@@ -195,7 +196,7 @@ replace, never copy over; expect the microphone prompt).
 - [x] substitution path working for every theme
 - [x] snapshot test re-pointed and passing
 - [x] bundle verified to carry the templates
-- [x] `theme.py` under 400 lines (352 at `7991b56`; the colour layer now
+- [x] `theme.py` under 400 lines (353 at `7991b56`; the colour layer now
       lives in `dms/theme_colors.py`, 192 lines)
 
 ## Phase 3 — split `RnDWidget`
@@ -317,7 +318,7 @@ and the 2026-12-10 completion `7991b56`. Reach-through: the headline
 405-to-153 is not reproducible (counting script
 not kept); the reproducible window-reach-through subset went 399 to 106, with
 both settings forms fully cleared in `8fe2495` (46 sites the first pass
-missed). `theme.py` 1,021 to 524 to 352, the remainder of the split living
+missed). `theme.py` 1,021 to 524 to 353, the remainder of the split living
 in `theme_colors.py`. `RnDWidget` class 1,813 to 1,686 lines
 (file 2,260 to 2,131) and 103 methods to 99.
 

@@ -17,7 +17,7 @@ fixed, not rewritten. Pick up where the checklist stops.
 |---|---|---|
 | 1 — settings and status injection | **done** | `007ac8b`, `0c572c8`, `8fe2495` |
 | 2 — stylesheets out of Python | **done** | `a199655`, `7991b56` |
-| 3 — split `RnDWidget` | **partly done** | `f8cdbda` |
+| 3 — split `RnDWidget` | **seams done, size target open** | `f8cdbda`, Phase 3 commits |
 | 4 — `measurement_alignment.py` | **not started** | — |
 
 Reach-through into another object's private members: the original
@@ -209,20 +209,24 @@ photo store and captions, group operations, the tree's drag-and-drop rules, and
 plotting. Each becomes its own module with the widget delegating.
 
 **Acceptance.** `RnDWidget` under 700 lines and under 40 methods; no test
-rewritten to accommodate the move. **Not met**: after the photo strip moved
-out to `dms/ui/rnd_photos_panel.py` (197 lines) the class is 1,686 lines with
-99 methods by AST count, down from 1,813 lines and 103 methods. (Re-measured
-2026-12-08 at Phase 3's restart: class span lines 441-2126 of a 2,126-line
-file; the earlier note quoted a 2,131-line file, five lines stale.) An
-evenearlier version of this line quoted the file's length as the class's,
-overstating both figures.
+rewritten to accommodate the move. **Still not met, closer**: the class is
+now 1,207 lines and 75 methods (from 1,686 and 99 at this phase's restart;
+1,813 and 103 before the photo strip). The three checklist seams below are
+all extracted; what remains above the line target is the builder methods and
+the view-control handlers, which is exactly the judgement call the "Why it
+stopped here" note describes — the layout construction wants a panel class
+per section, and that decision belongs to whoever can see the window.
 
-**Why it stopped here.** The photo strip was the one seam that was clean by
-inspection: five methods, and nothing outside them touches that state. The
-rest of the class is one mass of signal wiring, and splitting it means deciding
-where panels end and the widget begins — a judgement about the window the user
-sees, which cannot be checked by a test. Doing that blind would produce a
-smaller file and a worse application.
+**Why the size target is still open.** The photo strip was the one seam that
+was clean by inspection: five methods, and nothing outside them touches that
+state. The three seams above were each clean enough to extract without a
+judgement call — the display maths is pure, the group rules are pure over the
+session, and the row builders take the model and hand back a widget. What is
+left in the class is the mass this plan warned about: the builders and the
+view-control handlers are one web of signal wiring, and splitting them means
+deciding where panels end and the widget begins — a judgement about the window
+the user sees, which cannot be checked by a test. Doing that blind would
+produce a smaller file and a worse application.
 
 The seam that is left, and is worth doing: the `_build_*` methods are about 284
 lines of layout construction. They are mechanical, but they wire signals to the
@@ -231,10 +235,15 @@ widget, so they want a panel class each rather than a builder function.
 **Risk.** Medium. Drag-and-drop and group nesting have known sharp edges that
 are already documented in code comments; read them first.
 
-- [x] photos and captions extracted
-- [ ] group operations extracted
-- [ ] tree drag-and-drop rules extracted
-- [ ] plotting extracted
+- [x] photos and captions extracted (`f8cdbda`, `dms/ui/rnd_photos_panel.py`)
+- [x] group operations extracted (`dms/ui/rnd_group_ops.py`: removal, new-group
+      ordering, structure rebuild from the tree, id/name helpers)
+- [x] tree drag-and-drop rules extracted (`dms/ui/rnd_tree_items.py`: the tree
+      class, the row flags that keep drops landing between rows, the cell
+      widgets; the ten near-identical `_set_*` methods became two generic
+      field setters)
+- [x] plotting extracted (`dms/ui/rnd_display.py`: HRTF application, offsets,
+      smoothing, delta baselines, the curve cache — all pure functions)
 
 ## Phase 4 — `measurement_alignment.py`
 

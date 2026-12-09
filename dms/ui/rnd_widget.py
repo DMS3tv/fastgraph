@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import logging
-import re
 import sys
 from collections.abc import Iterable
 from functools import partial
 from pathlib import Path
-from uuid import uuid4
 
 import numpy as np
 import pyqtgraph as pg
@@ -15,7 +13,6 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QBoxLayout,
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QGroupBox,
@@ -28,7 +25,6 @@ from PyQt6.QtWidgets import (
     QSplitter,
     QTextEdit,
     QToolButton,
-    QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -55,7 +51,7 @@ from dms.rnd.models import (
 from dms.rnd.photos import RnDPhotoStore
 from dms.style_tokens import tokens_for
 from dms.theme_colors import colors_for, ensure_graph_color, normalize_theme, theme_trace_palette
-from dms.ui import rnd_display
+from dms.ui import rnd_display, rnd_group_ops, rnd_tree_items
 from dms.ui.dual_plot_widget import _configure_plot_widget, _NoWheelPlotWidget
 from dms.ui.modern_button import ModernButton as QPushButton
 from dms.ui.modern_spinbox import ModernDoubleSpinBox as QDoubleSpinBox
@@ -63,6 +59,12 @@ from dms.ui.rnd_display import (
     cached_hrtf_curve,  # noqa: F401 - re-exported; a test calls it through rnd_widget
 )
 from dms.ui.rnd_photos_panel import RnDPhotosPanel
+from dms.ui.rnd_tree_items import (  # noqa: F401 - re-exported; tests reach them here
+    KIND_GROUP,
+    KIND_MEASUREMENT,
+    ROLE_ID,
+    ROLE_KIND,
+)
 from dms.ui.rounded_viewport import RoundedViewportFrame
 from dms.ui.theme_surface import DitherSurface
 from dms.ui.toggle_switch import ToggleSwitch
@@ -76,15 +78,7 @@ LOWER_BOUNDS_PATH = BOUNDS_DIR / "- Lower Bounds.txt"
 VARIATION_COLOR = "#FCBE11"
 SMOOTHING_OPTIONS = [48, 24, 12, 6, 3]
 
-ROLE_KIND = Qt.ItemDataRole.UserRole
-ROLE_ID = Qt.ItemDataRole.UserRole + 1
-KIND_GROUP = "group"
-KIND_MEASUREMENT = "measurement"
-
 logger = logging.getLogger(__name__)
-
-#: Trailing " (3)" count suffix that group rows show after their name.
-_GROUP_COUNT_SUFFIX = re.compile(r"\s\(\d+\)$")
 
 
 def _configure_plot(plot: pg.PlotWidget) -> None:
@@ -417,14 +411,6 @@ class RnDPlotWidget(QWidget):
         plot.setYRange(hi - 30.0, hi, padding=0)
 
 
-class _RnDTree(QTreeWidget):
-    structure_changed = pyqtSignal()
-
-    def dropEvent(self, event) -> None:
-        super().dropEvent(event)
-        self.structure_changed.emit()
-
-
 class RnDWidget(QWidget):
     measure_requested = pyqtSignal()
     cancel_requested = pyqtSignal()
@@ -608,16 +594,16 @@ class RnDWidget(QWidget):
         for measurement in incoming.measurements:
             old_id = measurement.id
             if measurement.id in existing_ids:
-                measurement.id = self._new_id(existing_ids)
+                measurement.id = rnd_group_ops.new_id(existing_ids)
             existing_ids.add(measurement.id)
             id_map[old_id] = measurement.id
             if measurement.name in existing_names:
-                measurement.name = self._unique_name(measurement.name, existing_names)
+                measurement.name = rnd_group_ops.unique_name(measurement.name, existing_names)
             existing_names.add(measurement.name)
             self.session.measurements.append(measurement)
         for group in incoming.groups:
             if group.id in existing_group_ids:
-                group.id = self._new_id(existing_group_ids)
+                group.id = rnd_group_ops.new_id(existing_group_ids)
             existing_group_ids.add(group.id)
             group.measurement_ids = [
                 id_map[item] for item in group.measurement_ids if item in id_map
@@ -741,10 +727,11 @@ class RnDWidget(QWidget):
         self._default_hrtf_combo.setMinimumWidth(132)
         for label, value in self._hrtf_options:
             self._default_hrtf_combo.addItem(label, value)
-        self._ensure_hrtf_combo_option(
+        rnd_tree_items.ensure_combo_option(
             self._default_hrtf_combo,
             self.session.hrtf_path or "",
             self.session.hrtf_name,
+            self.resolve_hrtf_path,
         )
         hrtf_index = self._default_hrtf_combo.findData(self.session.hrtf_path or "")
         self._default_hrtf_combo.setCurrentIndex(hrtf_index if hrtf_index >= 0 else 0)
@@ -795,7 +782,7 @@ class RnDWidget(QWidget):
     def _build_measurements_box(self) -> QGroupBox:
         data_box = QGroupBox("Measurements")
         data_layout = QVBoxLayout(data_box)
-        self._tree = _RnDTree()
+        self._tree = rnd_tree_items.RnDTree()
         self._tree.setHeaderLabels(
             ["Name", "View 1", "View 2", "Var", "Milestone", "Offset", "HRTF"]
         )
@@ -1019,20 +1006,22 @@ class RnDWidget(QWidget):
             for measurement_id in self.session.ungrouped_order:
                 measurement = self.session.measurement_by_id(measurement_id)
                 if measurement is not None:
-                    item = self._measurement_item(measurement)
+                    item = rnd_tree_items.measurement_item(measurement)
                     self._tree.addTopLevelItem(item)
-                    self._install_measurement_toggles(item, measurement)
+                    self._install_toggles(item, measurement)
             for group in self.session.groups:
-                group_item = self._group_item(group)
-                self._tree.addTopLevelItem(group_item)
-                self._install_group_toggles(group_item, group)
+                tree_item = rnd_tree_items.group_item(group)
+                self._tree.addTopLevelItem(tree_item)
+                rnd_tree_items.install_group_toggles(
+                    self._tree, tree_item, group, self._set_group_field
+                )
                 for measurement_id in group.measurement_ids:
                     measurement = self.session.measurement_by_id(measurement_id)
                     if measurement is not None:
-                        child = self._measurement_item(measurement)
-                        group_item.addChild(child)
-                        self._install_measurement_toggles(child, measurement)
-                group_item.setExpanded(group.expanded)
+                        child = rnd_tree_items.measurement_item(measurement)
+                        tree_item.addChild(child)
+                        self._install_toggles(child, measurement)
+                tree_item.setExpanded(group.expanded)
         finally:
             self._syncing = False
         self._sync_detail_panel()
@@ -1043,217 +1032,38 @@ class RnDWidget(QWidget):
             if not group.color or group.color == DEFAULT_COLORS[0]:
                 group.color = colors[index % len(colors)]
 
-    def _measurement_item(self, measurement: RnDMeasurement) -> QTreeWidgetItem:
-        item = QTreeWidgetItem([measurement.name, "", "", "", "", "", ""])
-        item.setData(0, ROLE_KIND, KIND_MEASUREMENT)
-        item.setData(0, ROLE_ID, measurement.id)
-        # Drops land between rows, never on one: dropping onto an item is what
-        # used to nest a group inside a group and empty it.
-        item.setFlags(
-            (item.flags() | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled)
-            & ~Qt.ItemFlag.ItemIsDropEnabled
+    def _install_toggles(self, item, measurement) -> None:
+        rnd_tree_items.install_measurement_toggles(
+            self._tree,
+            item,
+            measurement,
+            self._set_measurement_field,
+            hrtf_options=self._hrtf_options,
+            resolve_hrtf=self.resolve_hrtf_path,
+            on_hrtf_change=self._set_measurement_hrtf,
         )
-        item.setText(1, "")
-        item.setText(2, "")
-        item.setText(3, "")
-        item.setText(4, "")
-        item.setText(5, "")
-        if measurement.notes:
-            item.setToolTip(0, measurement.notes)
-        return item
 
-    def _group_item(self, group: RnDGroup) -> QTreeWidgetItem:
-        label = f"{group.name} ({len(group.measurement_ids)})"
-        item = QTreeWidgetItem([label, "", "", "", "", "", ""])
-        item.setData(0, ROLE_KIND, KIND_GROUP)
-        item.setData(0, ROLE_ID, group.id)
-        # Dropping a measurement onto a group is the natural way to file it,
-        # so groups stay drop targets. A group dropped onto another group has
-        # no place in the session model; _on_tree_structure_changed moves its
-        # measurements back to the parent level and warns.
-        item.setFlags(
-            item.flags()
-            | Qt.ItemFlag.ItemIsEditable
-            | Qt.ItemFlag.ItemIsDragEnabled
-            | Qt.ItemFlag.ItemIsDropEnabled
-        )
-        item.setText(1, "")
-        item.setText(2, "")
-        item.setText(3, "")
-        item.setText(4, "")
-        item.setText(5, "")
-        if group.notes:
-            item.setToolTip(0, group.notes)
-        return item
-
-    def _install_measurement_toggles(
-        self, item: QTreeWidgetItem, measurement: RnDMeasurement
-    ) -> None:
-        self._tree.setItemWidget(
-            item,
-            1,
-            self._checkbox_cell(
-                measurement.top_visible,
-                lambda checked, measurement_id=measurement.id: self._set_measurement_top_visible(
-                    measurement_id, checked
-                ),
-                "Show this measurement in View 1",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            2,
-            self._checkbox_cell(
-                measurement.pinned,
-                lambda checked, measurement_id=measurement.id: self._set_measurement_pinned(
-                    measurement_id, checked
-                ),
-                "Show this measurement in View 2",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            4,
-            self._checkbox_cell(
-                measurement.milestone,
-                lambda checked, measurement_id=measurement.id: self._set_measurement_milestone(
-                    measurement_id, checked
-                ),
-                "Mark this measurement as a milestone",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            5,
-            self._offset_cell(
-                measurement.vertical_offset_db,
-                lambda value, measurement_id=measurement.id: self._set_measurement_offset(
-                    measurement_id, value
-                ),
-            ),
-        )
-        self._tree.setItemWidget(item, 6, self._hrtf_cell(measurement))
-
-    def _install_group_toggles(self, item: QTreeWidgetItem, group: RnDGroup) -> None:
-        self._tree.setItemWidget(
-            item,
-            1,
-            self._checkbox_cell(
-                group.visible,
-                lambda checked, group_id=group.id: self._set_group_visible(group_id, checked),
-                "Show this whole group in View 1",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            2,
-            self._checkbox_cell(
-                group.pinned,
-                lambda checked, group_id=group.id: self._set_group_pinned(group_id, checked),
-                "Show this whole group in View 2",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            3,
-            self._checkbox_cell(
-                group.variation_enabled,
-                lambda checked, group_id=group.id: self._set_group_variation(group_id, checked),
-                "Show this group's variation band",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            4,
-            self._checkbox_cell(
-                group.milestone,
-                lambda checked, group_id=group.id: self._set_group_milestone(group_id, checked),
-                "Mark this group as a milestone",
-            ),
-        )
-        self._tree.setItemWidget(
-            item,
-            5,
-            self._offset_cell(
-                group.vertical_offset_db,
-                lambda value, group_id=group.id: self._set_group_offset(group_id, value),
-            ),
-        )
-        label = QLabel("Group")
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label.setProperty("tone", "muted")
-        self._tree.setItemWidget(item, 6, label)
-
-    def _checkbox_cell(self, checked: bool, callback, tooltip: str) -> QWidget:
-        container = QWidget()
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(3, 1, 3, 1)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        checkbox = QCheckBox()
-        checkbox.setToolTip(tooltip)
-        checkbox.setChecked(checked)
-        checkbox.stateChanged.connect(lambda _state: callback(checkbox.isChecked()))
-        layout.addWidget(checkbox)
-        return container
-
-    def _offset_cell(self, value: float, callback) -> QWidget:
-        container = QWidget()
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(2, 1, 2, 1)
-        spin = QDoubleSpinBox()
-        spin.setRange(-120.0, 120.0)
-        spin.setDecimals(2)
-        spin.setSingleStep(0.5)
-        spin.setSuffix(" dB")
-        spin.setFixedWidth(88)
-        spin.setValue(float(value))
-        spin.valueChanged.connect(lambda new_value: callback(float(new_value)))
-        layout.addWidget(spin)
-        return container
-
-    def _hrtf_cell(self, measurement: RnDMeasurement) -> QWidget:
-        combo = QComboBox()
-        combo.setToolTip("Apply an HRTF to this R&D measurement")
-        combo.setMinimumWidth(92)
-        combo.setMaximumWidth(108)
-        for label, value in self._hrtf_options:
-            combo.addItem(label, value)
-        resolved = self.resolve_hrtf_path(measurement.hrtf_path, measurement.hrtf_name)
-        self._ensure_hrtf_combo_option(combo, measurement.hrtf_path, measurement.hrtf_name)
-        index = combo.findData(resolved or measurement.hrtf_path)
-        combo.setCurrentIndex(index if index >= 0 else 0)
-        combo.currentIndexChanged.connect(
-            lambda _index, measurement_id=measurement.id, widget=combo: self._set_measurement_hrtf(
-                measurement_id,
-                str(widget.currentData() or ""),
-                self._combo_hrtf_name(widget),
-            )
-        )
-        return combo
-
-    def _set_measurement_top_visible(self, measurement_id: str, checked: bool) -> None:
+    def _set_measurement_field(self, field: str, measurement_id: str, value) -> None:
         measurement = self.session.measurement_by_id(measurement_id)
         if measurement is None:
             return
-        measurement.top_visible = checked
+        setattr(measurement, field, value)
         self._redraw()
         self.state_changed.emit()
 
-    def _set_measurement_pinned(self, measurement_id: str, checked: bool) -> None:
-        measurement = self.session.measurement_by_id(measurement_id)
-        if measurement is None:
+    def _set_group_field(self, field: str, group_id: str, value) -> None:
+        group = self.session.group_by_id(group_id)
+        if group is None:
             return
-        measurement.pinned = checked
+        setattr(group, field, value)
         self._redraw()
         self.state_changed.emit()
 
-    def _set_measurement_milestone(self, measurement_id: str, checked: bool) -> None:
-        measurement = self.session.measurement_by_id(measurement_id)
-        if measurement is None:
-            return
-        measurement.milestone = checked
-        self._redraw()
-        self.state_changed.emit()
+    def _set_measurement_offset(self, measurement_id: str, value: float) -> None:
+        self._set_measurement_field("vertical_offset_db", measurement_id, float(value))
+
+    def _set_group_offset(self, group_id: str, value: float) -> None:
+        self._set_group_field("vertical_offset_db", group_id, float(value))
 
     def _set_measurement_hrtf(self, measurement_id: str, path: str, name: str = "") -> None:
         measurement = self.session.measurement_by_id(measurement_id)
@@ -1261,54 +1071,6 @@ class RnDWidget(QWidget):
             return
         measurement.hrtf_path = path
         measurement.hrtf_name = name
-        self._redraw()
-        self.state_changed.emit()
-
-    def _set_measurement_offset(self, measurement_id: str, value: float) -> None:
-        measurement = self.session.measurement_by_id(measurement_id)
-        if measurement is None:
-            return
-        measurement.vertical_offset_db = float(value)
-        self._redraw()
-        self.state_changed.emit()
-
-    def _set_group_visible(self, group_id: str, checked: bool) -> None:
-        group = self.session.group_by_id(group_id)
-        if group is None:
-            return
-        group.visible = checked
-        self._redraw()
-        self.state_changed.emit()
-
-    def _set_group_pinned(self, group_id: str, checked: bool) -> None:
-        group = self.session.group_by_id(group_id)
-        if group is None:
-            return
-        group.pinned = checked
-        self._redraw()
-        self.state_changed.emit()
-
-    def _set_group_variation(self, group_id: str, checked: bool) -> None:
-        group = self.session.group_by_id(group_id)
-        if group is None:
-            return
-        group.variation_enabled = checked
-        self._redraw()
-        self.state_changed.emit()
-
-    def _set_group_milestone(self, group_id: str, checked: bool) -> None:
-        group = self.session.group_by_id(group_id)
-        if group is None:
-            return
-        group.milestone = checked
-        self._redraw()
-        self.state_changed.emit()
-
-    def _set_group_offset(self, group_id: str, value: float) -> None:
-        group = self.session.group_by_id(group_id)
-        if group is None:
-            return
-        group.vertical_offset_db = float(value)
         self._redraw()
         self.state_changed.emit()
 
@@ -1343,7 +1105,7 @@ class RnDWidget(QWidget):
             if column == 0:
                 # Rows read "Name (3)"; only that trailing count is stripped, so
                 # a group genuinely called "Prototype (v2)" keeps its name.
-                text = _GROUP_COUNT_SUFFIX.sub("", item.text(0).strip()).strip()
+                text = rnd_tree_items.GROUP_COUNT_SUFFIX.sub("", item.text(0).strip()).strip()
                 if text:
                     group.name = text
         self._redraw()
@@ -1473,7 +1235,7 @@ class RnDWidget(QWidget):
         if self._syncing:
             return
         self.session.hrtf_path = str(self._default_hrtf_combo.currentData() or "")
-        self.session.hrtf_name = self._combo_hrtf_name(self._default_hrtf_combo)
+        self.session.hrtf_name = rnd_tree_items.combo_hrtf_name(self._default_hrtf_combo)
         self.session.hrtf_enabled = bool(self.session.hrtf_path)
         self.state_changed.emit()
 
@@ -1514,10 +1276,11 @@ class RnDWidget(QWidget):
         self._syncing = True
         try:
             resolved = self.resolve_hrtf_path(self.session.hrtf_path or "", self.session.hrtf_name)
-            self._ensure_hrtf_combo_option(
+            rnd_tree_items.ensure_combo_option(
                 self._default_hrtf_combo,
                 self.session.hrtf_path or "",
                 self.session.hrtf_name,
+                self.resolve_hrtf_path,
             )
             index = self._default_hrtf_combo.findData(resolved or self.session.hrtf_path or "")
             self._default_hrtf_combo.setCurrentIndex(index if index >= 0 else 0)
@@ -1526,13 +1289,13 @@ class RnDWidget(QWidget):
 
     def _new_group(self) -> None:
         names = {group.name for group in self.session.groups}
-        name = self._unique_name("New Group", names)
+        name = rnd_group_ops.unique_name("New Group", names)
         group = RnDGroup(name=name)
         colors = theme_trace_palette(self._theme, brand_mode=self._brand_mode)
         group.color = colors[len(self.session.groups) % len(colors)]
-        selected_ids = self._selected_measurement_ids()
+        selected_ids = rnd_group_ops.selected_measurement_ids(self._tree)
         if selected_ids:
-            self._remove_measurement_ids_from_orders(selected_ids)
+            rnd_group_ops.remove_ids_from_orders(self.session, selected_ids)
             group.measurement_ids = selected_ids
         self.session.groups.append(group)
         self.session.selected_id = group.id
@@ -1561,32 +1324,7 @@ class RnDWidget(QWidget):
             return
         if not self._confirm_removal(measurement_ids, group_ids):
             return
-        doomed = set(measurement_ids)
-        for group_id in group_ids:
-            group = self.session.group_by_id(group_id)
-            if group is not None:
-                # A removed group releases its measurements unless they were
-                # selected for removal too.
-                self.session.ungrouped_order.extend(
-                    item_id for item_id in group.measurement_ids if item_id not in doomed
-                )
-        if group_ids:
-            removed_groups = set(group_ids)
-            self.session.groups = [
-                group for group in self.session.groups if group.id not in removed_groups
-            ]
-        if doomed:
-            self.session.measurements = [
-                item for item in self.session.measurements if item.id not in doomed
-            ]
-            self.session.ungrouped_order = [
-                item_id for item_id in self.session.ungrouped_order if item_id not in doomed
-            ]
-            for group in self.session.groups:
-                group.measurement_ids = [
-                    item_id for item_id in group.measurement_ids if item_id not in doomed
-                ]
-        self.session.selected_id = None
+        rnd_group_ops.apply_removal(self.session, measurement_ids, group_ids)
         self.session.repair_ordering()
         self._sync_tree()
         self._redraw()
@@ -1649,83 +1387,10 @@ class RnDWidget(QWidget):
     def _on_tree_structure_changed(self) -> None:
         if self._syncing:
             return
-        self.session.ungrouped_order.clear()
-        for group in self.session.groups:
-            group.measurement_ids.clear()
-        groups_by_id = {group.id: group for group in self.session.groups}
-        for i in range(self._tree.topLevelItemCount()):
-            item = self._tree.topLevelItem(i)
-            kind = item.data(0, ROLE_KIND)
-            item_id = item.data(0, ROLE_ID)
-            if kind == KIND_MEASUREMENT:
-                self.session.ungrouped_order.append(item_id)
-            elif kind == KIND_GROUP:
-                group = groups_by_id.get(item_id)
-                if group is None:
-                    continue
-                group.expanded = item.isExpanded()
-                group.measurement_ids.extend(self._collect_child_measurement_ids(item))
-        self.session.repair_ordering()
+        rnd_group_ops.apply_structure_from_tree(self.session, self._tree)
         self._sync_tree()
         self._redraw()
         self.state_changed.emit()
-
-    def _collect_child_measurement_ids(self, item: QTreeWidgetItem) -> list[str]:
-        """Every measurement under ``item``, flattened.
-
-        The model has no nested groups. If a drop ever produced one anyway, its
-        measurements are pulled up to the parent group instead of being dropped
-        on the floor, and the event is logged.
-        """
-        collected: list[str] = []
-        for index in range(item.childCount()):
-            child = item.child(index)
-            kind = child.data(0, ROLE_KIND)
-            if kind == KIND_MEASUREMENT:
-                collected.append(child.data(0, ROLE_ID))
-            elif kind == KIND_GROUP:
-                rescued = self._collect_child_measurement_ids(child)
-                logger.warning(
-                    "R&D tree contained a nested group (%s); moved %d measurement(s) "
-                    "back to the parent level.",
-                    child.data(0, ROLE_ID),
-                    len(rescued),
-                )
-                collected.extend(rescued)
-        return collected
-
-    def _selected_measurement_ids(self) -> list[str]:
-        selected = {
-            item.data(0, ROLE_ID)
-            for item in self._tree.selectedItems()
-            if item.data(0, ROLE_KIND) == KIND_MEASUREMENT
-        }
-        if not selected:
-            return []
-        return [item_id for item_id in self._visual_measurement_order() if item_id in selected]
-
-    def _visual_measurement_order(self) -> list[str]:
-        ordered: list[str] = []
-        for i in range(self._tree.topLevelItemCount()):
-            item = self._tree.topLevelItem(i)
-            if item.data(0, ROLE_KIND) == KIND_MEASUREMENT:
-                ordered.append(item.data(0, ROLE_ID))
-            elif item.data(0, ROLE_KIND) == KIND_GROUP:
-                for child_index in range(item.childCount()):
-                    child = item.child(child_index)
-                    if child.data(0, ROLE_KIND) == KIND_MEASUREMENT:
-                        ordered.append(child.data(0, ROLE_ID))
-        return ordered
-
-    def _remove_measurement_ids_from_orders(self, measurement_ids: list[str]) -> None:
-        selected = set(measurement_ids)
-        self.session.ungrouped_order = [
-            item_id for item_id in self.session.ungrouped_order if item_id not in selected
-        ]
-        for group in self.session.groups:
-            group.measurement_ids = [
-                item_id for item_id in group.measurement_ids if item_id not in selected
-            ]
 
     def _visible_measurements_for_group(
         self, group_id: str | None, *, top: bool
@@ -1916,30 +1581,6 @@ class RnDWidget(QWidget):
         return rnd_display.resolve_hrtf_path(path, name, self._hrtf_options)
 
     @staticmethod
-    def _combo_hrtf_name(combo: QComboBox) -> str:
-        path = str(combo.currentData() or "")
-        if not path:
-            return ""
-        label = combo.currentText().strip()
-        if label.startswith("Missing: "):
-            return label.removeprefix("Missing: ").strip()
-        return label
-
-    def _ensure_hrtf_combo_option(
-        self, combo: QComboBox, path: str | None, name: str | None
-    ) -> None:
-        requested_path = str(path or "")
-        if not requested_path and not name:
-            return
-        resolved = self.resolve_hrtf_path(requested_path, name)
-        if resolved and combo.findData(resolved) >= 0:
-            return
-        if requested_path and combo.findData(requested_path) >= 0:
-            return
-        label = rnd_display.hrtf_label(requested_path, name)
-        combo.addItem(f"Missing: {label}", requested_path)
-
-    @staticmethod
     def _load_hrtf_options() -> list[tuple[str, str]]:
         options = [("None", "")]
         for path in sorted(HRTF_DIR.glob("*.txt")):
@@ -1977,19 +1618,3 @@ class RnDWidget(QWidget):
             yield item
             for child_index in range(item.childCount()):
                 yield item.child(child_index)
-
-    @staticmethod
-    def _new_id(existing: set[str]) -> str:
-        value = uuid4().hex
-        while value in existing:
-            value = uuid4().hex
-        return value
-
-    @staticmethod
-    def _unique_name(base: str, existing: set[str]) -> str:
-        if base not in existing:
-            return base
-        index = 2
-        while f"{base} ({index})" in existing:
-            index += 1
-        return f"{base} ({index})"

@@ -11,7 +11,8 @@
   grow with the text, the footer steps down instead of being cut off, and a tick
   label that would collide with its neighbour is dropped. A branded poster keeps
   the canvas and typography its plugin sets, so these controls are hidden in
-  brand mode.
+  brand mode. The save dialog's suggested name carries the real canvas either
+  way, the brand poster's size included.
 
 - **Joel themes.** Two minimal monochrome themes, Joel (black on white) and
   Joel Dark (white on charcoal): Inter, square corners, no borders, soft grey

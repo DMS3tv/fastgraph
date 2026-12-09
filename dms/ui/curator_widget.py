@@ -881,7 +881,6 @@ class CuratorWidget(QWidget):
             "Pixel size of the exported PNG. The layout is the same at every "
             "size; a larger canvas simply has more pixels."
         )
-        self._plain_export_size = DEFAULT_EXPORT_SIZE
         self._select_export_size(DEFAULT_EXPORT_SIZE)
         self._export_size_combo.currentIndexChanged.connect(self._on_export_options_changed)
         self._export_size_row = view_form.rowCount()
@@ -959,8 +958,6 @@ class CuratorWidget(QWidget):
         )
 
     def _on_export_options_changed(self, _value: object = None) -> None:
-        if not self._brand_mode:
-            self._plain_export_size = self._export_size()
         self._update_export_button_label()
         logger.info(
             "Export options changed",
@@ -1890,11 +1887,10 @@ class CuratorWidget(QWidget):
 
     def _choose_export_path(self) -> None:
         self._on_export_text_changed()
-        if self._brand_mode:
-            default_name = "curator_export_4k.png"
-        else:
-            width, height = self._export_request()[0]
-            default_name = f"curator_export_{width}x{height}.png"
+        # The name carries the canvas the file will actually have; under brand
+        # mode that is the brand's own poster size, not a fixed word.
+        width, height = self._export_request()[0]
+        default_name = f"curator_export_{width}x{height}.png"
         # A bare file name lets the native dialog open wherever it likes (the
         # root folder on macOS); start where the last export went, else home.
         start_dir = getattr(self, "_last_export_dir", None) or Path.home()

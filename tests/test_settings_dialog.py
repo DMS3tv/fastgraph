@@ -15,7 +15,8 @@ def test_settings_theme_options_save_registered_theme(qapp, monkeypatch, tmp_pat
 
     widget._theme_buttons[FASTGRAPH_95].click()
 
-    assert settings.get("theme") == FASTGRAPH_95
+    # The widget only announces the choice; ThemeController saves it.
+    assert settings.get("theme") != FASTGRAPH_95
     assert ("theme", FASTGRAPH_95) in received
     assert widget._theme_buttons[FASTGRAPH_95].isChecked()
 
@@ -38,7 +39,7 @@ def test_brand_toggle_is_a_plain_checkbox(qapp, fake_brand) -> None:
     assert widget._appearance_group.title() == fake_brand.label
     widget._brand_mode.setChecked(True)
 
-    assert settings.get("brand_mode") is True
+    assert settings.get("brand_mode") is False
     assert received == [("brand_mode", True)]
     assert not widget._theme_choice_rows.isEnabled()
     widget.close()

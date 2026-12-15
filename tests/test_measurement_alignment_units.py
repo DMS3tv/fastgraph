@@ -25,7 +25,6 @@ def _start_result(**overrides) -> StartAlignmentResult:
         marker_locked_candidate=None,
         start_confidence=4.0,
         start_marker_confidence=5.0,
-        background_confidence=4.0,
         nextbest_confidence=2.0,
         peak_correlation=0.8,
     )

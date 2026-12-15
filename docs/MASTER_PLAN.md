@@ -1,7 +1,7 @@
 # FastGraph Master Plan — Hardening 2026-09
 
 Permanent record of the hardening and next-level work that started on
-2026-09-08 from the audit in `FASTGRAPH_REVIEW_2026-09-08.md`. The approved
+2026-09-08 from an internal audit of 0.4.2 (not published). The approved
 implementation plan lives outside the repo (Claude plan file); this file is
 the in-repo summary and the progress log. One dated row per shipped slice.
 
@@ -39,7 +39,7 @@ the in-repo summary and the progress log. One dated row per shipped slice.
 
 | Date | Slice | Result |
 |---|---|---|
-| 2026-09-08 | Audit of 0.4.2 completed; `FASTGRAPH_REVIEW_2026-09-08.md` written | 401 tests passed, ~50 findings |
+| 2026-09-08 | Audit of 0.4.2 completed (internal review document, not in this repository) | 401 tests passed, ~50 findings |
 | 2026-09-08 | PR #8 merged to `main`; branch `hardening/2026-09` created | done |
 | 2026-09-08 | Phase 1 core: `tests/conftest.py` flushes Qt deferred deletes, isolates app data, warns on widget leaks; `ThemeController` no longer app-parented and skips unchanged re-apply | `test_rnd_integration.py` 258 s → 16 s |
 | 2026-09-08 | Phase 2: integrity gate. Start confidence is now peak-to-background (default 6.0, all modes); hard floor on the correlation coefficient (0.10); mid-band noise-margin check (3 dB); rejection needs confidence AND margin to fail; low-SNR warning (10 dB); non-finite guard; diagnostics carry coverage-by-tenth; settings migrate a stored 9.0 to 6.0 once (schema v2); dead `f_low`/`f_high` removed | 8 valid + 6 garbage synthetic cases in `tests/test_measurement_integrity.py`; alignment suite green |
@@ -88,3 +88,4 @@ the in-repo summary and the progress log. One dated row per shipped slice.
 | 2026-10-28 | Single-channel Measure is one graph (8c516d6): grey sweeps, accent average, Variation shows the band only, pending sweep highlighted on top until Keep/Fail and kept through any redraw; HRTF applied to drawn sweeps too; delta view shows the pending sweep as a delta; x/y set together so the taller graph keeps 20 Hz-20 kHz. Distortion switch hidden and off (analysis skipped, code kept). Two-channel unchanged | golden measurement unchanged; owner approved live |
 | 2026-10-29 | Joel is the default theme (c01d207): settings default and unknown-key fallback are Joel; Joel and Joel Dark lead the list; Default dark/light relabelled Glow Dark/Glow Light with unchanged keys so saved selections keep working | full suite green |
 | 2026-12-08 | Curator export size and scaling: the poster is laid out once at 1920x1080 and scaled onto the requested canvas (`ExportStyle`, `export_canvas_scale`, `reference_size`), so a 4K PNG is the same graph with twice the pixels; View gains **Export size** (HD/1080p/1440p/4K), **Trace width** and **Text size** (0.5-4.0x, export only). Label boxes grow with the text, tick labels drop only when they would collide (`TICK_LABEL_TOLERANCE`), the footer steps down instead of being cut off, and it never goes below today's size. Brand posters keep their own canvas and typography, so the three rows are hidden in brand mode | branch `feat/curator-export-scale` from `main` bfb8189; every 1920x1080 export in a 36-image theme/state matrix byte-identical before and after; a 4K export downsampled by 2 matches the 1080p export to 0.29/255 mean absolute difference |
+| 2026-12-15 | Three filed issues closed on branch `fix/issues-13-14-15`: #15 the plan no longer cites the unpublished 0.4.2 review (5b7c86a); #14 `StartAlignmentResult.background_confidence` dropped, the integrity gate and diagnostics read `start_confidence`, which always held the same value (b6059cf); #13 `ThemeController` is the only writer of theme and brand mode, the Settings tab only announces the choice and the `persist` flag is gone (706ba2c). #12 (hidden Distortion overlay) left for the owner to decide | 930 passed; golden measurement unchanged; new test checks a Settings theme pick is applied and saved exactly once; plugin tests updated for the removed flag, 30 passed |

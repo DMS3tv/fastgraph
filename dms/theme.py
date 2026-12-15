@@ -304,23 +304,21 @@ class ThemeController(QObject):
     def brand_mode(self) -> bool:
         return self._brand_mode
 
-    def set_theme(self, theme: str, *, persist: bool = True) -> None:
+    def set_theme(self, theme: str) -> None:
         normalized = normalize_theme(theme)
         changed = normalized != self._theme
         self._theme = normalized
         self._apply()
-        if persist:
-            self._settings.set("theme", normalized)
+        self._settings.set("theme", normalized)
         if changed:
             self.theme_changed.emit(normalized)
 
-    def set_brand_mode(self, enabled: bool, *, persist: bool = True) -> None:
+    def set_brand_mode(self, enabled: bool) -> None:
         enabled = bool(enabled) and branding.active() is not None
         changed = enabled != self._brand_mode
         self._brand_mode = enabled
         self._apply()
-        if persist:
-            self._settings.set("brand_mode", enabled)
+        self._settings.set("brand_mode", enabled)
         if changed:
             self.brand_mode_changed.emit(enabled)
 

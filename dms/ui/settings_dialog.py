@@ -374,7 +374,8 @@ class SettingsWidget(QWidget):
             self._brand_mode.toggled.connect(self._on_brand_mode_toggled)
         for theme_key, button in self._theme_buttons.items():
             button.toggled.connect(
-                lambda checked, theme_key=theme_key: checked and self._save("theme", theme_key)
+                lambda checked, theme_key=theme_key: checked
+                and self.settings_changed.emit("theme", theme_key)
             )
         for action, edit in self._shortcut_edits.items():
             edit.editingFinished.connect(
@@ -390,7 +391,8 @@ class SettingsWidget(QWidget):
         self.settings_changed.emit(key, value)
 
     def _on_brand_mode_toggled(self, checked: bool) -> None:
-        self._save("brand_mode", checked)
+        # The window passes this to ThemeController, which saves it.
+        self.settings_changed.emit("brand_mode", checked)
         self._theme_choice_rows.setEnabled(not checked)
 
     def _save_latency(self, value: str) -> None:

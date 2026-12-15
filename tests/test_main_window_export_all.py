@@ -171,12 +171,12 @@ def test_measure_action_switches_between_squiglink_and_export_all(
 ) -> None:
     calls: list[str] = []
     window = make_main_window()
-    window._theme_controller.set_brand_mode(False, persist=False)
+    window._theme_controller.set_brand_mode(False)
     window.squiglink.upload = lambda: calls.append("squiglink")
     window.measure_io.export_all = lambda: calls.append("all")
 
     window.measure_io.run_upload_action()
-    window._theme_controller.set_brand_mode(True, persist=False)
+    window._theme_controller.set_brand_mode(True)
     window.measure_io.run_upload_action()
 
     assert calls == ["squiglink", "all"]
@@ -184,7 +184,7 @@ def test_measure_action_switches_between_squiglink_and_export_all(
 
 def test_brand_export_all_button_reports_missing_requirements(make_main_window, fake_brand) -> None:
     window = make_main_window()
-    window._theme_controller.set_brand_mode(True, persist=False)
+    window._theme_controller.set_brand_mode(True)
     assert window.measure.bottom_view_mode() == "average"
 
     window.measure_io.sync_export_button()

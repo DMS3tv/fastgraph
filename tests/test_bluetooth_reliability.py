@@ -121,7 +121,7 @@ def test_heavy_codec_degradation_falls_back_to_sweep_with_warning(name: str) -> 
     assert result.diagnostics.alignment_mode == "sweep_fallback"
     assert result.diagnostics.warning_reason == (MeasurementWarningReason.BLUETOOTH_SWEEP_FALLBACK)
     assert result.diagnostics.raw_marker_confidence is not None
-    assert result.start.background_confidence > 20.0
+    assert result.start.start_confidence > 20.0
     assert result.start.peak_correlation >= 0.10
     assert result.diagnostics.snr_db is not None and result.diagnostics.snr_db > 10.0
 

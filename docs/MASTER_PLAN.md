@@ -1,7 +1,7 @@
 # FastGraph Master Plan — Hardening 2026-09
 
 Permanent record of the hardening and next-level work that started on
-2026-09-08 from the audit in `FASTGRAPH_REVIEW_2026-09-08.md`. The approved
+2026-09-08 from an internal audit of 0.4.2 (not published). The approved
 implementation plan lives outside the repo (Claude plan file); this file is
 the in-repo summary and the progress log. One dated row per shipped slice.
 
@@ -39,7 +39,7 @@ the in-repo summary and the progress log. One dated row per shipped slice.
 
 | Date | Slice | Result |
 |---|---|---|
-| 2026-09-08 | Audit of 0.4.2 completed; `FASTGRAPH_REVIEW_2026-09-08.md` written | 401 tests passed, ~50 findings |
+| 2026-09-08 | Audit of 0.4.2 completed (internal review document, not in this repository) | 401 tests passed, ~50 findings |
 | 2026-09-08 | PR #8 merged to `main`; branch `hardening/2026-09` created | done |
 | 2026-09-08 | Phase 1 core: `tests/conftest.py` flushes Qt deferred deletes, isolates app data, warns on widget leaks; `ThemeController` no longer app-parented and skips unchanged re-apply | `test_rnd_integration.py` 258 s → 16 s |
 | 2026-09-08 | Phase 2: integrity gate. Start confidence is now peak-to-background (default 6.0, all modes); hard floor on the correlation coefficient (0.10); mid-band noise-margin check (3 dB); rejection needs confidence AND margin to fail; low-SNR warning (10 dB); non-finite guard; diagnostics carry coverage-by-tenth; settings migrate a stored 9.0 to 6.0 once (schema v2); dead `f_low`/`f_high` removed | 8 valid + 6 garbage synthetic cases in `tests/test_measurement_integrity.py`; alignment suite green |

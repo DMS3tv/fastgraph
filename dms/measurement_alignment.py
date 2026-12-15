@@ -64,7 +64,6 @@ class StartAlignmentResult:
     marker_locked_candidate: int | None
     start_confidence: float
     start_marker_confidence: float
-    background_confidence: float = 0.0
     # Peak-to-next-best confidence. Reported only; a valid sweep with a strong
     # secondary arrival scores close to 1.0 here, so it must not gate.
     nextbest_confidence: float = 0.0
@@ -237,9 +236,7 @@ def _diagnostics_from_results(
         alignment_mode=alignment_mode,
         marker_failure_reason=marker_failure_reason,
         peak_correlation=(float(start.peak_correlation) if start is not None else None),
-        start_background_confidence=(
-            float(start.background_confidence) if start is not None else None
-        ),
+        start_background_confidence=(float(start.start_confidence) if start is not None else None),
         start_nextbest_confidence=(float(start.nextbest_confidence) if start is not None else None),
         midband_margin_db=(float(integrity.midband_margin_db) if integrity is not None else None),
         coverage_db=(
@@ -693,7 +690,6 @@ def _build_start_result(
     marker_locked_candidate: int | None,
     start_conf: float,
     start_marker_conf: float,
-    background_conf: float,
     nextbest_conf: float,
     peak_corr: float,
 ) -> StartAlignmentResult:
@@ -704,7 +700,6 @@ def _build_start_result(
         marker_locked_candidate=marker_locked_candidate,
         start_confidence=float(start_conf),
         start_marker_confidence=float(start_marker_conf),
-        background_confidence=float(background_conf),
         nextbest_confidence=float(nextbest_conf),
         peak_correlation=peak_corr,
     )
@@ -838,7 +833,6 @@ def find_start_alignment(
                 marker_locked_candidate,
                 start_conf,
                 start_marker_conf,
-                conf_bg,
                 conf_next,
                 peak_corr,
             ),
@@ -866,7 +860,6 @@ def find_start_alignment(
                 marker_locked_candidate,
                 start_conf,
                 start_marker_conf,
-                conf_bg,
                 conf_next,
                 peak_corr,
             ),
@@ -878,7 +871,6 @@ def find_start_alignment(
         marker_locked_candidate,
         start_conf,
         start_marker_conf,
-        conf_bg,
         conf_next,
         peak_corr,
     )
@@ -1043,7 +1035,6 @@ def _bluetooth_sweep_fallback_result(
         marker_locked_candidate=start_result.marker_locked_candidate,
         start_confidence=float(start_result.start_confidence),
         start_marker_confidence=float(start_result.start_marker_confidence),
-        background_confidence=float(start_result.background_confidence),
         nextbest_confidence=float(start_result.nextbest_confidence),
         peak_correlation=float(start_result.peak_correlation),
     )
@@ -1461,7 +1452,7 @@ def _enforce_sweep_integrity(
     margin_min = float(settings.sweep_noise_margin_min_db)
     if conf_min <= 0.0 or margin_min <= 0.0:
         return
-    conf = float(start_result.background_confidence)
+    conf = float(start_result.start_confidence)
     margin = float(integrity.midband_margin_db)
     if conf < conf_min and margin < margin_min:
         _raise_alignment_error(

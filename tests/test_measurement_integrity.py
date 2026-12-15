@@ -140,7 +140,7 @@ def test_valid_sweeps_are_accepted_with_default_gate(name: str) -> None:
 
     assert result.diagnostics.failure_reason is None
     assert result.start.peak_correlation >= 0.10
-    assert result.start.background_confidence >= 6.0
+    assert result.start.start_confidence >= 6.0
     assert len(result.diagnostics.coverage_db) == 10
 
 
@@ -167,8 +167,7 @@ def test_echo_lowers_nextbest_but_not_background_confidence() -> None:
     result = align_recording_to_layout(rec, sweep, layout, AlignmentSettings())
 
     assert result.start.nextbest_confidence < 2.0
-    assert result.start.background_confidence > 20.0
-    assert result.start.start_confidence == pytest.approx(result.start.background_confidence)
+    assert result.start.start_confidence > 20.0
 
 
 def test_rolloff_raises_confidence_and_keeps_midband_margin() -> None:
@@ -181,7 +180,7 @@ def test_rolloff_raises_confidence_and_keeps_midband_margin() -> None:
         AlignmentSettings(),
     )
 
-    assert rolled.start.background_confidence >= full.start.background_confidence
+    assert rolled.start.start_confidence >= full.start.start_confidence
     assert rolled.diagnostics.midband_margin_db > 20.0
     # The first and last tenths carry little energy, the middle carries most.
     coverage = rolled.diagnostics.coverage_db

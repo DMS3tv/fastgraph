@@ -241,7 +241,6 @@ def test_bluetooth_weak_end_markers_use_sweep_fallback(monkeypatch) -> None:
         marker_locked_candidate=None,
         start_confidence=3.0,
         start_marker_confidence=52.5,
-        background_confidence=3.0,
         nextbest_confidence=3.0,
         peak_correlation=0.9,
     )

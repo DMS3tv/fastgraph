@@ -243,8 +243,8 @@ def test_modern_button_size_hints_fit_painted_labels_in_each_theme(
         HACKERMAN_95,
         DITHER,
     ):
-        controller.set_brand_mode(False, persist=False)
-        controller.set_theme(theme, persist=False)
+        controller.set_brand_mode(False)
+        controller.set_theme(theme)
         for label in labels:
             button = ModernButton(label)
             button.ensurePolished()
@@ -253,7 +253,7 @@ def test_modern_button_size_hints_fit_painted_labels_in_each_theme(
             assert button.sizeHint().width() > required_width
             assert button.minimumSizeHint().width() > required_width
 
-    controller.set_brand_mode(True, persist=False)
+    controller.set_brand_mode(True)
     for label in labels:
         button = ModernButton(label)
         button.ensurePolished()
@@ -270,7 +270,7 @@ def test_dither_button_size_hint_does_not_depend_on_plain_style_measurement(
 ) -> None:
     monkeypatch.setattr(settings_module, "_config_dir", lambda: tmp_path)
     controller = ThemeController(qapp, SettingsManager())
-    controller.set_theme(DITHER, persist=False)
+    controller.set_theme(DITHER)
     button = ModernButton("Headphone Metadata")
     button.ensurePolished()
     required_width = _painted_button_label_requirement(button)
@@ -594,7 +594,7 @@ def test_measure_button_width_matches_dither_startup_and_switch_paths(
     dark_width = switch_button.grab().toImage().width()
     dark_hint_width = switch_button.sizeHint().width()
 
-    switch_window._theme_controller.set_theme(DITHER, persist=False)
+    switch_window._theme_controller.set_theme(DITHER)
     _process_theme_change(qapp)
     switch_image = switch_button.grab().toImage()
 
@@ -603,8 +603,27 @@ def test_measure_button_width_matches_dither_startup_and_switch_paths(
     assert switch_image.width() == startup_width
     assert switch_button.sizeHint().width() == startup_hint_width
 
-    switch_window._theme_controller.set_theme(DARK, persist=False)
+    switch_window._theme_controller.set_theme(DARK)
     _process_theme_change(qapp)
 
     assert switch_button.grab().toImage().width() == dark_width
     assert switch_button.sizeHint().width() == dark_hint_width
+
+
+def test_settings_theme_choice_is_saved_and_applied_once(make_main_window, qapp) -> None:
+    window = make_main_window(theme=DARK)
+    writes: list[str] = []
+    original_set = window._settings.set
+
+    def counting_set(key, value):
+        if key == "theme":
+            writes.append(value)
+        original_set(key, value)
+
+    window._settings.set = counting_set
+    window._settings_widget._theme_buttons[DITHER].click()
+    _process_theme_change(qapp)
+
+    assert window._theme_controller.theme == DITHER
+    assert window._settings.get("theme") == DITHER
+    assert writes == [DITHER]

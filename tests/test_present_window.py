@@ -51,9 +51,9 @@ def _assert_presentation_chrome(window) -> None:
 
 def test_window_hides_export_and_poster_ui_across_theme_changes(present, fake_brand) -> None:
     _assert_presentation_chrome(present)
-    present._theme_controller.set_theme("dither", persist=False)
+    present._theme_controller.set_theme("dither")
     _assert_presentation_chrome(present)
-    present._theme_controller.set_brand_mode(True, persist=False)
+    present._theme_controller.set_brand_mode(True)
     assert present.curator._brand_mode
     _assert_presentation_chrome(present)
 
@@ -111,7 +111,7 @@ def test_theme_combo_lists_and_follows_the_app_themes(present) -> None:
     assert controller.theme == target
     assert present.curator._theme == target
 
-    controller.set_theme(keys[0], persist=False)
+    controller.set_theme(keys[0])
     assert combo.currentData() == keys[0]
 
 

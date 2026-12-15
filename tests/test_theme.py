@@ -149,7 +149,7 @@ def test_brand_mode_is_refused_without_a_brand(qapp, monkeypatch, tmp_path: Path
     controller = ThemeController(qapp, settings)
 
     assert controller.brand_mode is False
-    controller.set_brand_mode(True, persist=False)
+    controller.set_brand_mode(True)
     assert controller.brand_mode is False
     assert qapp.styleSheet() == application_stylesheet(controller.theme)
 

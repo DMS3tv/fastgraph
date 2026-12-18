@@ -227,7 +227,9 @@ class RndBridge(QObject):
 
     def _on_rnd_sweep_finished(self, recording: np.ndarray, sweep: np.ndarray) -> None:
         try:
-            (freqs, mag_db), _distortion = self._window.measure.analyze_sweep(recording, sweep)
+            (freqs, mag_db), _ = self._window.measure.analyze_sweep(
+                recording, sweep, with_distortion=False
+            )
             spl_offset = self._window.measure.spl_offset_db()
             if spl_offset is None:
                 mag_db = normalize_at_1khz(freqs, mag_db, f_ref=F_REF)

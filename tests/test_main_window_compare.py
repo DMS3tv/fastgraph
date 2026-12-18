@@ -247,7 +247,7 @@ def test_missing_remembered_target_is_dropped_silently(tmp_path, make_main_windo
     assert window._settings.get("measure_target_path") == ""
 
 
-def test_pending_sweep_stays_highlighted_until_keep_and_distortion_is_hidden(
+def test_pending_sweep_stays_highlighted_until_keep(
     make_main_window,
 ) -> None:
     window = make_main_window()
@@ -269,6 +269,3 @@ def test_pending_sweep_stays_highlighted_until_keep_and_distortion_is_hidden(
     measure.queue.state = QueueState.IDLE
     measure.refresh()
     assert plots._pending_item is None
-
-    assert window.measure_tab.distortion_toggle.isHidden()
-    assert not window.measure_tab.distortion_toggle.isChecked()

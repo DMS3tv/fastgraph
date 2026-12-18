@@ -21,7 +21,7 @@ from dms.graph_display import (
     stipple_trace_pen,
     uses_retro_steps,
 )
-from dms.processing import F_REF, VariationBand
+from dms.processing import F_REF, VariationBand, smooth_fractional_octave
 from dms.style_tokens import tokens_for
 from dms.theme_colors import (
     FASTGRAPH_95,
@@ -49,10 +49,33 @@ _BAND_MEDIAN = (170, 215, 255, 220)
 _DISTORTION_Y_MIN = -110.0
 _DISTORTION_Y_MAX = -20.0
 _DISTORTION_STYLE = {
-    "THD": ("#e0533d", 1.6),
-    "H2": ("#e2a03f", 1.2),
-    "H3": ("#7f8fe0", 1.2),
+    "THD": ("danger", 1.6, Qt.PenStyle.DashLine),
+    "H2": ("warning", 1.2, Qt.PenStyle.DotLine),
+    "H3": ("muted", 1.0, Qt.PenStyle.DashDotLine),
 }
+_DISTORTION_SMOOTHING = 12
+
+
+def _smooth_distortion_curve(freqs: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Smooth finite H3 runs without filling or spreading band-edge gaps."""
+    freqs = np.asarray(freqs, dtype=float)
+    values = np.asarray(values, dtype=float)
+    smoothed = values.copy()
+    finite = np.isfinite(values)
+    start = None
+    for index in range(values.size + 1):
+        if index < values.size and finite[index]:
+            if start is None:
+                start = index
+            continue
+        if start is not None:
+            if index - start >= 3:
+                _, smoothed[start:index] = smooth_fractional_octave(
+                    freqs[start:index], values[start:index], fraction=_DISTORTION_SMOOTHING
+                )
+            start = None
+    return smoothed
+
 
 _FREQ_MIN = 20.0
 _FREQ_MAX = 20000.0
@@ -466,21 +489,28 @@ class DualPlotWidget(QWidget):
                 self._bot_plot.getPlotItem().hideAxis("right")
             return
 
-        self._last_distortion = (np.asarray(freqs, dtype=float), dict(series))
+        frequency_values = np.asarray(freqs, dtype=float)
+        self._last_distortion = (frequency_values, dict(series))
         vb = self._ensure_distortion_viewbox()
         vb.setVisible(True)
         self._bot_plot.getPlotItem().showAxis("right")
 
         colors = colors_for(self._theme, brand_mode=self._brand_mode)
+        tokens = tokens_for(self._theme, brand_mode=self._brand_mode)
         background = colors["plot_bg"]
-        log_freqs = np.log10(np.clip(np.asarray(freqs, dtype=float), 1e-6, None))
+        log_freqs = np.log10(np.clip(frequency_values, 1e-6, None))
         for name, values in series.items():
-            base, width = _DISTORTION_STYLE.get(name, ("#9aa0a6", 1.2))
-            color = ensure_graph_color(base, background)
-            pen = pg.mkPen(color=color, width=width, style=Qt.PenStyle.DashLine)
+            token_name, width, style = _DISTORTION_STYLE.get(
+                name, ("muted", 1.2, Qt.PenStyle.DashLine)
+            )
+            color = ensure_graph_color(getattr(tokens, token_name), background)
+            display_values = np.asarray(values, dtype=float)
+            if name == "H3":
+                display_values = _smooth_distortion_curve(frequency_values, display_values)
+            pen = pg.mkPen(color=color, width=width, style=style)
             item = pg.PlotDataItem(
                 log_freqs,
-                np.asarray(values, dtype=float),
+                display_values,
                 pen=pen,
                 antialias=True,
                 connect="finite",

@@ -1224,22 +1224,24 @@ class MeasureController(QObject):
                 else:
                     averages[key] = None
             show_variation = self.bottom_view_mode() == "variation"
+            show_delta = False
             if delta_on:
-                active_key = self.active_two_channel_key()
-                delta = self._window.measure_compare.delta_result(
-                    averages.get(active_key)
-                    if isinstance(averages.get(active_key), tuple)
-                    else None
-                )
-                if delta is not None:
-                    averages[active_key] = (delta.freqs, delta.delta_db)
-                    show_variation = False
+                for key in ("channel_1", "channel_2", "combined"):
+                    average = averages.get(key)
+                    if not isinstance(average, tuple):
+                        continue
+                    delta = self._window.measure_compare.delta_result(average)
+                    if delta is not None:
+                        averages[key] = (delta.freqs, delta.delta_db)
+                        show_delta = True
+                show_variation = show_variation and not show_delta
             self._window._plots.two.update_frequency_response(
                 top_channel_1=channel_curves(pairs, 1),
                 top_channel_2=channel_curves(pairs, 2),
                 averages=averages,
                 variations=self.two_channel_variations,
                 show_variation=show_variation,
+                delta=show_delta,
             )
             self._window.measure_io.sync_export_button()
             return

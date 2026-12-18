@@ -65,6 +65,9 @@ python main.py
   before review.
 - Bluetooth mode is reversible: custom standard-mode measurement settings are
   restored when Bluetooth mode is turned off.
+- Single-channel **Distortion** overlays THD and the second/third harmonics on a
+  secondary axis. It requires at least 20 dB SNR; lower-SNR sweeps skip harmonic
+  analysis. The switch is hidden in two-channel mode and its choice is remembered.
 
 ## Measurement TXT Import
 

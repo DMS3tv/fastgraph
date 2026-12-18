@@ -337,14 +337,16 @@ class MeasureTab(QWidget):
         self.distortion_toggle = ToggleSwitch("Distortion")
         self.distortion_toggle.setToolTip(
             "Overlay THD and the 2nd/3rd harmonics of the last sweep on a "
-            "secondary axis in the bottom viewport. Needs at least "
-            f"{_DISTORTION_MIN_SNR_DB:.0f} dB SNR."
+            "secondary axis on the single-channel graph. Needs at "
+            f"least {_DISTORTION_MIN_SNR_DB:.0f} dB SNR; lower-SNR sweeps "
+            "skip harmonic analysis."
         )
+        self.distortion_toggle.setChecked(bool(self._settings.get("measure_distortion_overlay")))
         self.distortion_toggle.stateChanged.connect(
             self._window.measure.on_distortion_overlay_changed
         )
         row.addWidget(self.distortion_toggle)
-        self.distortion_toggle.hide()
+        self.distortion_toggle.setVisible(not self._window.measure.two_channel_enabled)
 
         self.hrtf_toggle = ToggleSwitch("HRTF")
         self.hrtf_toggle.setToolTip("Apply the selected HRTF to the measurements.")

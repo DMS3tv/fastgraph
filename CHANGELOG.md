@@ -25,8 +25,10 @@
   Variation is on. The sweep awaiting Keep or Fail is highlighted on top until
   you decide. With HRTF on, the sweeps are compensated too. Two-channel Measure
   is unchanged.
-- **Distortion hidden.** The Distortion switch is hidden and off for now, so no
-  harmonic analysis runs.
+- **Distortion overlay.** Single-channel Measure now exposes the Distortion
+  switch for THD and 2nd/3rd harmonic curves on a secondary axis. The choice is
+  remembered between launches; harmonic analysis runs only for sweeps with at
+  least 20 dB SNR.
 
 ## [0.5.0] - 2026-10-01
 

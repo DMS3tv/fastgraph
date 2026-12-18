@@ -47,12 +47,20 @@ def refresh_audio_backend() -> bool:
     only way to make PortAudio rescan devices. The error contract is:
 
     - ``True``: the reinitialization completed.
-    - ``False``: the refresh was skipped because this sounddevice build no
-      longer exposes the private functions, or PortAudio itself reported an
-      error (``sounddevice.PortAudioError``). Either case logs a warning.
+    - ``False``: the refresh did not complete. Either it was skipped
+      because this sounddevice build no longer exposes the private
+      functions, or PortAudio itself reported an error
+      (``sounddevice.PortAudioError``). Both cases log a warning.
+    - If ``_terminate()`` succeeded but ``_initialize()`` failed, the
+      backend is left TERMINATED and audio calls will fail until PortAudio
+      is reinitialized. That case logs at ERROR level and says so
+      explicitly, so a ``False`` from a failed reinitialize can never pass
+      for a harmless skip.
     - Any other exception is a bug in this code or in sounddevice, not an
       expected audio failure; it propagates instead of being hidden by a
-      broad handler (issue #23).
+      broad handler (issue #23). An exception thrown between the two calls
+      can likewise leave PortAudio terminated; that is part of letting the
+      bug surface.
     """
     terminate = getattr(sd, "_terminate", None)
     initialize = getattr(sd, "_initialize", None)
@@ -65,10 +73,22 @@ def refresh_audio_backend() -> bool:
         return False
     try:
         terminate()
-        initialize()
     except sd.PortAudioError as exc:
         logger.warning(
-            "Audio backend refresh failed: PortAudio error %s (sounddevice %s, PortAudio %s)",
+            "Audio backend refresh failed: PortAudio error %s while terminating "
+            "(sounddevice %s, PortAudio %s)",
+            exc,
+            getattr(sd, "__version__", "unknown"),
+            _portaudio_version(),
+        )
+        return False
+    try:
+        initialize()
+    except sd.PortAudioError as exc:
+        logger.error(
+            "Audio backend refresh failed: PortAudio error %s while reinitializing "
+            "(sounddevice %s, PortAudio %s). PortAudio is left TERMINATED; audio "
+            "calls will fail until the backend is reinitialized.",
             exc,
             getattr(sd, "__version__", "unknown"),
             _portaudio_version(),

@@ -129,12 +129,20 @@ def test_refresh_audio_backend_reports_portaudio_error_without_raising(monkeypat
 
 
 def test_refresh_audio_backend_reports_failed_reinitialize(monkeypatch, caplog) -> None:
+    """Terminate succeeded but initialize failed: the backend is left terminated.
+
+    The log must say so explicitly at ERROR level, so this ``False`` can never
+    be mistaken for a harmless skip.
+    """
     _stub_private_backend_calls(monkeypatch, initialize_error=sd.PortAudioError("late"))
 
     with caplog.at_level(logging.WARNING, logger="dms.audio_engine"):
         assert audio_engine.refresh_audio_backend() is False
 
     assert "Audio backend refresh failed" in caplog.text
+    assert "left TERMINATED" in caplog.text
+    failures = [record for record in caplog.records if "refresh failed" in record.getMessage()]
+    assert failures and failures[-1].levelname == "ERROR"
 
 
 def test_refresh_audio_backend_skips_when_private_api_is_gone(monkeypatch, caplog) -> None:

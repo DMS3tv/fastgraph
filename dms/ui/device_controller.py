@@ -354,13 +354,19 @@ class DeviceController(QObject):
 
         self._window.measure.stop_channel_balance()
         self.stop_level_monitor()
-        refresh_audio_backend()
+        backend_refreshed = refresh_audio_backend()
         self.refresh_devices()
 
         current_out = self.current_output_device()
         current_in = self.current_input_device()
         current_ch = self.current_input_channel()
-        if previous_out == current_out and previous_in == current_in and previous_ch == current_ch:
+        if not backend_refreshed:
+            self._window.show_status(
+                "Audio backend refresh did not complete; the device list may be stale."
+            )
+        elif (
+            previous_out == current_out and previous_in == current_in and previous_ch == current_ch
+        ):
             self._window.show_status("Audio devices refreshed.")
         else:
             self._window.show_status("Audio devices refreshed; selection changed.")

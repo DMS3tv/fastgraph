@@ -82,7 +82,6 @@ def test_selecting_built_in_hrtf_loads_and_enables_compensation(
     assert window.measure_tab.hrtf_toggle.isChecked()
     assert window.measure_tab.hrtf_label.text() == "Fixture A"
     assert window.measure_tab.hrtf_label.toolTip() == str(hrtf_path)
-    # One redraw from switching the compensation toggle on, one from the load.
     assert window.update_count == 2
 
 

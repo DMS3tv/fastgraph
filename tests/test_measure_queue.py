@@ -330,7 +330,6 @@ def test_row22_allows_device_reselect_is_false_while_busy():
 
 
 def test_queue_state_values_match_app_state_strings():
-    # The window compares these as plain strings.
     assert QueueState.IDLE.value == "idle"
     assert QueueState.SWEEPING.value == "sweeping"
     assert QueueState.PASS_FAIL.value == "pass_fail"
@@ -367,7 +366,6 @@ def test_reset_clears_every_field():
     assert queue.last_timing_quality is None
     assert queue.last_diagnostics is None
     assert queue.last_distortion is None
-    # two_channel is a mode, not sweep state, and survives a reset.
     assert queue.two_channel is True
 
 
@@ -401,9 +399,8 @@ def test_fail_resets_attempt_budget_and_repeats_index():
     decision = queue.on_fail()
     assert decision.state == QueueState.QUEUE_RUNNING
     assert queue.attempts == 0
-    assert queue.index == 1  # same index is repeated
+    assert queue.index == 1
 
-    # The very next sweep fails on timing: a retry must still be offered.
     queue.begin_sweep()
     decision = queue.on_error(message="timing drift too large", timing_failure=True)
     assert decision.effects == (Effect.PROMPT_RETRY,)
@@ -492,13 +489,11 @@ def test_retry_attempt_numbering_matches_today_dialog_text():
         queue.begin_sweep()
         decision = queue.on_error(message="timing drift", timing_failure=True)
         assert decision.retry_attempt == expected_attempt
-        # Same text ``MeasureController.on_sweep_error`` builds today.
         assert (
             f"Retry attempt {decision.retry_attempt} of {MAX_SWEEP_ATTEMPTS}?"
             == f"Retry attempt {expected_attempt} of 3?"
         )
         queue.on_retry_accepted()
-    # The third attempt runs, fails, and has no budget left.
     queue.begin_sweep()
     assert queue.attempts == MAX_SWEEP_ATTEMPTS
     decision = queue.on_error(message="timing drift", timing_failure=True)
@@ -525,7 +520,6 @@ def test_attempt_budget_exhausted_is_terminal():
 def test_allows_device_reselect_only_when_idle():
     idle = MeasurementQueue()
     assert idle.allows_device_reselect() is True
-    # Idle but with a live queue (a pending retry decision) still blocks.
     stale = queue_in(QueueState.IDLE, target=3, index=1)
     assert stale.allows_device_reselect() is False
     for state in (QueueState.QUEUE_RUNNING, QueueState.SWEEPING, QueueState.PASS_FAIL):
@@ -599,9 +593,6 @@ def test_clear_all_is_a_noop_while_busy():
     assert queue.state == QueueState.PASS_FAIL
 
 
-# is_device_failure — every string the sweep path can actually emit
-
-
 @pytest.mark.parametrize(
     "message",
     [
@@ -625,8 +616,6 @@ def test_is_device_failure_true(message):
         "Timing drift too large",
         "Processing error: shapes do not match",
         "Sweep error: unexpected",
-        # Stream-level errors can be transient (busy exclusive device, a
-        # hiccup at stream start) so they keep their retry prompt.
         "PortAudio error: Invalid device",
         "PortAudio error starting stream: -9996",
         "Output stream failed to open",
@@ -639,8 +628,6 @@ def test_is_device_failure_false(message):
 
 
 def test_is_device_failure_false_when_failure_reason_present():
-    # A measurement-quality failure is never a device failure, whatever the
-    # message text happens to contain.
     assert (
         is_device_failure(
             message="PortAudio error: Invalid device",

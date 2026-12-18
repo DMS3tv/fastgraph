@@ -35,8 +35,6 @@ if TYPE_CHECKING:
     from dms.settings_manager import SettingsManager
     from dms.ui.main_window import MainWindow
 
-#: A/B reference layers held alongside the measurement. Three is as many as
-#: the bottom viewport can carry before the average stops being the subject.
 _MAX_REFERENCE_LAYERS = 3
 
 
@@ -45,8 +43,6 @@ class MeasureCompare(QObject):
         super().__init__(window)
         self._window = window
         self._settings = settings
-        # Target comparison. The target survives restarts through settings;
-        # reference layers are deliberately session-only.
         self._measure_target: tuple[np.ndarray, np.ndarray] | None = None
         self._measure_target_path: Path | None = None
         self._measure_reference_layers: list[ReferenceLayer] = []
@@ -221,8 +217,6 @@ class MeasureCompare(QObject):
         if getattr(self, "_delta_view_action", None) is not None:
             self._delta_view_action.setEnabled(has_target)
             if not has_target and self._delta_view_action.isChecked():
-                # Signals are blocked: this is bookkeeping after the target
-                # went away, not the user turning delta view off.
                 self._delta_view_action.blockSignals(True)
                 self._delta_view_action.setChecked(False)
                 self._delta_view_action.blockSignals(False)

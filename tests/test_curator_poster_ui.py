@@ -44,15 +44,12 @@ def test_apply_theme_toggles_export_button_text_and_poster_group_visibility(
     window.show()
     qapp.processEvents()
 
-    # The label follows the canvas the export will really use: the brand owns
-    # its own poster size, the standard export uses the size combo.
     brand_label = window._export_size_label(tuple(fake_brand.poster_size))
 
     window.apply_theme(DARK, brand_mode=True)
     qapp.processEvents()
     assert window._export_btn.text() == f"Export {brand_label} PNG..."
     assert window._poster_section.isVisible()
-    # A brand draws its own poster, so its canvas and weights are not choices.
     assert not window._export_form.isRowVisible(window._export_size_row)
 
     window.apply_theme(DARK, brand_mode=False)

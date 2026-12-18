@@ -391,7 +391,6 @@ class SettingsWidget(QWidget):
         self.settings_changed.emit(key, value)
 
     def _on_brand_mode_toggled(self, checked: bool) -> None:
-        # The window passes this to ThemeController, which saves it.
         self.settings_changed.emit("brand_mode", checked)
         self._theme_choice_rows.setEnabled(not checked)
 

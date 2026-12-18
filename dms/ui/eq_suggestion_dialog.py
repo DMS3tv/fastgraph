@@ -45,8 +45,6 @@ from dms.ui.modern_spinbox import (
     ModernSpinBox as QSpinBox,
 )
 
-#: Offset modes in the order the combo shows them, with the wording used
-#: everywhere else in the Measure tab.
 _OFFSET_LABELS = (
     ("1 kHz", "1khz"),
     ("Mean 200 Hz - 2 kHz", "mean_200_2k"),
@@ -152,8 +150,6 @@ class EqSuggestionDialog(QDialog):
         self._offset_combo.currentIndexChanged.connect(self._recompute)
         self._recompute()
 
-    # -- state -----------------------------------------------------------
-
     def offset_mode(self) -> str:
         return str(self._offset_combo.currentData() or "1khz")
 
@@ -163,8 +159,6 @@ class EqSuggestionDialog(QDialog):
 
     def report_text(self) -> str:
         return self._report.toPlainText()
-
-    # -- work ------------------------------------------------------------
 
     def _delta(self) -> DeltaResult:
         return delta_curve(

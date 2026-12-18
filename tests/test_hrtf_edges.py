@@ -61,7 +61,6 @@ def test_variation_hrtf_band_keeps_its_width_below_the_file_range(
     band = curve.apply_to_magnitude_as_variation(freqs, np.zeros(4))
 
     assert band.median.tolist() == [0.0, 0.0, 0.0, 0.0]
-    # The band must stay 8 dB wide outside the file, not collapse to 0 dB.
     assert (band.p90 - band.p10).tolist() == [8.0, 8.0, 8.0, 8.0]
 
 

@@ -29,7 +29,6 @@ def rrect(x, y, w, h, r):
     return path
 
 
-# Tile: matches the FastGraph icon (dark, rounded, subtle rim)
 tile = rrect(44, 44, N - 88, N - 88, 210)
 g = QLinearGradient(0, 44, 0, N - 44)
 g.setColorAt(0, QColor("#1d2027"))
@@ -39,7 +38,6 @@ p.setPen(QPen(QColor(255, 255, 255, 34), 6))
 p.setBrush(Qt.BrushStyle.NoBrush)
 p.drawPath(rrect(47, 47, N - 94, N - 94, 207))
 
-# Whiteboard: off-white board with a soft shadow and a thin aluminium frame
 p.setPen(Qt.PenStyle.NoPen)
 p.setBrush(QColor(0, 0, 0, 110))
 p.drawPath(rrect(150, 214, 724, 560, 30))
@@ -53,7 +51,6 @@ bg = QLinearGradient(160, 220, 864, 760)
 bg.setColorAt(0, QColor("#f7f6f1"))
 bg.setColorAt(1, QColor("#e6e5df"))
 p.fillPath(board, QBrush(bg))
-# faint grid like the app's plot
 p.setPen(QPen(QColor(0, 0, 0, 22), 3))
 for x in range(232, 864, 88):
     p.drawLine(x, 232, x, 748)
@@ -122,7 +119,6 @@ trace(
     16,
 )
 
-# Marker annotations in the presenter yellow: a hand-drawn circle around the peak and a tape bracket
 marker = QColor("#FCBE11")
 p.setPen(QPen(marker, 15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -143,7 +139,6 @@ p.drawLine(QPointF(500, 500), QPointF(500, 590))
 p.drawLine(QPointF(478, 500), QPointF(522, 500))
 p.drawLine(QPointF(478, 590), QPointF(522, 590))
 
-# Pen: a marker at ~35 degrees resting across the lower-right corner of the board
 p.save()
 p.translate(700, 720)
 p.rotate(-38)

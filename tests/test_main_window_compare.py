@@ -96,7 +96,6 @@ def test_delta_view_swaps_the_bottom_curve(tmp_path, make_main_window) -> None:
     assert delta_curve[1].shape != plain_average[1].shape or not np.allclose(
         delta_curve[1], plain_average[1]
     )
-    # A delta against a tilted target is nothing like the response itself.
     expected = window.measure_compare.delta_result(
         window.measure.bottom_curve_for_display_and_export()
     )
@@ -218,7 +217,6 @@ def test_reference_layers_draw_and_clear(tmp_path, make_main_window) -> None:
     colors = {layer[3] for layer in window._plots.single._reference_layers}
     assert len(colors) == 3
 
-    # A fourth is refused rather than crowding the viewport.
     extra = _write_target(tmp_path / "ref3.txt")
     original = compare_module.QMessageBox
     compare_module.QMessageBox = type(
@@ -262,7 +260,6 @@ def test_pending_sweep_stays_highlighted_until_keep_and_distortion_is_hidden(
     measure.queue.pending_curve = (freqs, mag + 2.0)
     measure.queue.state = QueueState.PASS_FAIL
 
-    # A plain refresh (theme, toggle) keeps the pending sweep on screen.
     measure.refresh()
     assert plots._pending_item is not None
     window.measure_tab.variation_toggle.setChecked(True)

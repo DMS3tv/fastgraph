@@ -50,7 +50,6 @@ def test_poller_emits_only_when_the_device_set_changes(qapp, poller_devices) -> 
     seen = _collect(poller)
     poller.start()
     try:
-        # The first poll is the baseline; an unchanged set never notifies.
         assert pump_until(qapp, lambda: poller_devices.polls >= 3)
         assert seen == []
 
@@ -118,7 +117,6 @@ def test_pause_suppresses_both_polling_and_emission(qapp, poller_devices) -> Non
         assert pump_until(qapp, lambda: poller_devices.polls >= 2)
         assert seen == []
 
-        # Pausing again holds off a hotplug until the window resumes.
         poller.pause(True)
         polls_before = poller_devices.polls
         poller_devices.outputs.append({"index": 3, "name": "Out 2", "hostapi": 0})
@@ -153,8 +151,6 @@ def test_stop_joins_the_thread_and_ends_polling(qapp, poller_devices) -> None:
     assert poller_devices.polls == polls_after_stop
     assert seen == []
 
-    # stop() is idempotent, and start() after stop() polls again from a fresh
-    # baseline (the hotplug missed while stopped is absorbed, not replayed).
     poller.stop()
     poller.start()
     try:

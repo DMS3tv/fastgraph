@@ -45,15 +45,9 @@ from dms.processing import (
     value_at,
 )
 
-#: Sample rate the suggested peaking filters are defined at. Equalizer APO,
-#: every AutoEQ preset and the usual convolution hosts all assume 48 kHz, and
-#: a bell's dB response only depends on the sample rate through the bilinear
-#: frequency warping near Nyquist.
 EQ_SAMPLE_RATE = 48000.0
 
 
-#: The shared abscissa for every curve this module returns. Read-only: it is
-#: a module-level singleton that several callers hold references to.
 COMMON_GRID = log_grid()
 COMMON_GRID.flags.writeable = False
 
@@ -138,17 +132,12 @@ def load_target_curve(path: str | Path) -> tuple[np.ndarray, np.ndarray, list[st
             f"{Path(path).name}: covers {freqs[0]:.0f}-{freqs[-1]:.0f} Hz, so the "
             "1 kHz normalization used the nearest end of the file."
         )
-    # Deliberately clamped: a partial file is anchored on its nearest end.
     anchor = min(max(F_REF, float(freqs[0])), float(freqs[-1]))
     return freqs, mag_db - value_at(freqs, mag_db, anchor, log_x=True), warnings
 
 
 OFFSET_MODES = ("1khz", "mean_200_2k", "none")
 
-#: The band ``offset_mode="mean_200_2k"`` aligns on. Target matching is
-#: conventionally judged with the midrange levels lined up: the bass and the
-#: top octave are exactly where headphones legitimately differ, so anchoring
-#: on a single 1 kHz sample lets one noisy point rotate the whole verdict.
 OFFSET_BAND = (200.0, 2000.0)
 
 
@@ -226,13 +215,8 @@ DEFAULT_BANDS: tuple[tuple[str, float, float], ...] = (
     ("Air", 10000.0, 20000.0),
 )
 
-#: The overall figure deliberately stops at 10 kHz. Above it, coupler
-#: measurements and targets disagree for reasons that have nothing to do with
-#: how the headphone sounds, and letting that dominate a single score would
-#: make the number useless.
 OVERALL_RANGE = (20.0, 10000.0)
 
-#: dB of overall RMS deviation that costs 10 match points.
 MATCH_DB_PER_10_PERCENT = 1.0
 
 
@@ -432,7 +416,6 @@ def compute_preamp_db(
     return -peak if peak > 0.0 else 0.0
 
 
-#: Stop adding filters once one buys less than this much residual RMS.
 EQ_MIN_IMPROVEMENT_DB = 0.1
 
 _COARSE_FREQ_SPAN_OCT = 0.4
@@ -487,7 +470,6 @@ def _fit_candidates(
         denom = np.where(denom > 1e-12, denom, 1e-12)
         gains = np.clip((shape @ residual) / denom, -max_gain_db, max_gain_db)
         response = _peaking_response_matrix(f_flat, gains, q_flat, grid)
-        # Re-normalize the shape at the gain actually being used.
         safe = np.where(np.abs(gains) > 1e-3, gains, 1.0)[:, None]
         shape = np.where(np.abs(gains)[:, None] > 1e-3, response / safe, shape)
 
@@ -619,7 +601,7 @@ def format_eq_apo(suggestion: EqSuggestion) -> str:
     """
     preamp = float(suggestion.preamp_db)
     if preamp == 0.0:
-        preamp = 0.0  # collapse -0.0
+        preamp = 0.0
     lines = [f"Preamp: {preamp:.1f} dB"]
     for index, item in enumerate(suggestion.filters, start=1):
         lines.append(

@@ -21,10 +21,7 @@ _DEFAULTS: dict[str, Any] = {
     "input_channel": 0,
     "measure_two_channel_enabled": False,
     "measure_two_channel_bottom_mode": "combined",
-    # Draw THD/H2/H3 against a secondary axis in the bottom viewport.
     "measure_distortion_overlay": False,
-    # "ref_1khz" normalizes every curve to 0 dB at 1 kHz; "dbspl" keeps the
-    # absolute level, and needs a calibrated input device.
     "measure_level_mode": "ref_1khz",
     "windows_advanced_audio_drivers": False,
     "queue_count": 5,
@@ -36,9 +33,6 @@ _DEFAULTS: dict[str, Any] = {
     "export_directory": "",
     "rnd_session_directory": "",
     "measure_session_directory": "",
-    # Target comparison. The target path is reloaded at startup when the file
-    # is still there and silently dropped when it is not; delta view and the
-    # offset mode are remembered the same way the other Measure toggles are.
     "measure_target_path": "",
     "measure_delta_view": False,
     "measure_delta_offset_mode": "1khz",
@@ -53,15 +47,9 @@ _DEFAULTS: dict[str, Any] = {
     "latency_user_override": False,
     "bluetooth_headphone_mode": False,
     "standard_measurement_profile_snapshot": None,
-    # Peak-to-background confidence of the sweep correlation, all modes.
-    # Real measurement logs show valid sweeps at 61 and above and silence or
-    # unrelated signals at 4.4 and below; 6.0 sits in that gap. 0 turns the
-    # check off. Rejection also needs the noise margin below to fail.
     "start_alignment_confidence_min": 6.0,
     "sweep_noise_margin_min_db": 3.0,
     "snr_warn_db": 10.0,
-    # Write the raw recording and a JSON sidecar to the app data folder on
-    # every alignment failure so it can be replayed offline.
     "save_failed_recordings": False,
     "end_marker_confidence_min": 7.0,
     "timing_drift_max_ms": 35.0,
@@ -71,14 +59,10 @@ _DEFAULTS: dict[str, Any] = {
     "squiglink_port": 2022,
     "squiglink_remember_credentials": False,
     "squiglink_credentials_encrypted": None,
-    # Trust-on-first-use SSH host-key pins: {"host:port": "sha256:<base64>"}.
     "squiglink_host_keys": {},
 }
 
 
-# Keys whose stored value must be a number. A settings.json edited by hand (or
-# written by an older build) can hold "48000" or 2.0 where an int is required;
-# every consumer would then raise deep inside a measurement instead of at load.
 _INT_KEYS = ("sample_rate", "buffer_size", "queue_count", "squiglink_port")
 _FLOAT_KEYS = (
     "sweep_duration",
@@ -95,10 +79,6 @@ _BOOL_TRUE = {"1", "true", "yes", "on", "y", "t"}
 _BOOL_FALSE = {"0", "false", "no", "off", "n", "f", ""}
 
 
-# Every key whose default is a bool, which covers the *_enabled, *_mode and
-# confirm_* switches. Selecting by default type rather than by name keeps
-# string settings that merely end in "_mode" (measure_two_channel_bottom_mode)
-# out of the boolean coercion.
 _BOOL_KEYS = tuple(key for key, value in _DEFAULTS.items() if isinstance(value, bool))
 
 
@@ -149,10 +129,7 @@ class SettingsManager:
         self._path = _config_dir() / "settings.json"
         self._data: dict[str, Any] = dict(_DEFAULTS)
         self._session_overrides: dict[str, Any] = {}
-        # Set when settings.json was damaged; the main window shows it once at
-        # startup instead of silently reverting the user to defaults.
         self.load_error: str | None = None
-        # Keys whose stored value could not be coerced and fell back to default.
         self.corrected_keys: list[str] = []
         self._load()
 
@@ -239,8 +216,6 @@ class SettingsManager:
         _apply(_FLOAT_KEYS, _coerce_float)
         _apply(_BOOL_KEYS, _coerce_bool)
 
-        # Mapping settings must stay mappings; anything else would raise at the
-        # first .get() in the shortcut or host-key lookup paths.
         for key in ("shortcut_bindings", "squiglink_host_keys"):
             if key in saved and not isinstance(self._data.get(key), dict):
                 self._data[key] = dict(_DEFAULTS[key])
@@ -298,9 +273,6 @@ class SettingsManager:
         self._data["settings_schema_version"] = 3
 
     def _save(self) -> bool:
-        # settings.json holds the encrypted Squiglink credentials, so it is
-        # written owner-only and swapped in atomically: a crash mid-write can
-        # no longer truncate the user's saved folders, shortcuts and login.
         try:
             atomic_write_json(self._path, self._data, mode=0o600)
         except Exception:

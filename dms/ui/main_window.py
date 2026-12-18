@@ -670,8 +670,6 @@ class MainWindow(QMainWindow):
             return
 
         text = "\n\n".join(problems)
-        # Deferred so the warning lands on top of a drawn window rather than
-        # blocking construction.
         QTimer.singleShot(
             0,
             lambda: QMessageBox.warning(self, "Saved Settings Recovered", text),
@@ -850,8 +848,6 @@ class MainWindow(QMainWindow):
         with contextlib.suppress(Exception):
             self.devices.device_poller.stop()
 
-        # Join the sweep thread before Qt tears the window down; a live
-        # PortAudio duplex stream at interpreter exit crashes on some hosts.
         with contextlib.suppress(Exception):
             self.measure.sweep_runner.shutdown()
 
@@ -867,8 +863,6 @@ class MainWindow(QMainWindow):
         with contextlib.suppress(Exception):
             self.update_check.shutdown()
 
-        # A Squiglink upload in flight: ask it to stop and give it a moment so
-        # its QThread is not destroyed while running.
         with contextlib.suppress(Exception):
             self.squiglink.shutdown()
 
@@ -902,14 +896,10 @@ class MainWindow(QMainWindow):
         )
 
     def _refresh_window_title(self) -> None:
-        # A packaged build may carry a different name (see dms_fastgraph.spec);
-        # the source tree and the released bundle read "fastgraph Beta".
         app_name = os.environ.get("FASTGRAPH_APP_NAME", "").strip() or "fastgraph Beta"
         title = f"DMS {app_name} — {self._session.display_name()} @ {self._session.rig}"
         path = self.measure_io.session_path
         if path is not None:
-            # ``.fastgraph-measure.json`` is a two-part suffix, so one ``stem``
-            # would leave ``.fastgraph-measure`` behind.
             name = path.name
             if name.lower().endswith(MEASURE_SESSION_EXTENSION):
                 name = name[: -len(MEASURE_SESSION_EXTENSION)]

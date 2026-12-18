@@ -121,7 +121,7 @@ def test_round_trip_preserves_sweeps_pairs_and_settings() -> None:
 
 def test_arrays_round_trip_within_serialization_tolerance() -> None:
     freqs, mag_db = ramp_curve()
-    mag_db = mag_db + 1e-9  # below the six-decimal rounding
+    mag_db = mag_db + 1e-9
     session = MeasureSession(metadata=_session_data())
     session.add_sweep(freqs, mag_db)
 
@@ -205,7 +205,6 @@ def test_from_window_state_mirrors_the_measure_tab() -> None:
     assert session.sweeps[0].diagnostics["fs"] == 48000
     assert session.sweeps[0].timing_quality == (0.9, 0.8, 0.1, 60.0)
     assert session.sweeps[0].distortion_summary["thd_percent_max"] == 1.0
-    # The optional per-sweep sequences are shorter than the curve list.
     assert session.sweeps[1].diagnostics is None
     assert session.sweeps[2].timing_quality is None
     _assert_curves_close(session.sweep_curves(), kept_curves)
@@ -250,7 +249,6 @@ def test_diagnostics_dataclass_becomes_a_json_safe_dict() -> None:
     assert result["snr_db"] == 61.25
     assert result["coverage_db"] == [1.0, 2.0]
     assert result["failure_reason"] is None
-    # A dictionary is accepted as-is, and ``None`` stays ``None``.
     assert diagnostics_to_dict({"fs": 44100}) == {"fs": 44100}
     assert diagnostics_to_dict(None) is None
     with pytest.raises(TypeError):

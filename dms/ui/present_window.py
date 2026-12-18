@@ -131,7 +131,6 @@ class PresentWindow(QMainWindow):
         grid.addWidget(self._scale_toggle, 4, 0, 1, 2)
         self._theme_combo = QComboBox()
         self._theme_combo.setToolTip("Theme")
-        # Keep focus off the combo so single-key shortcuts still work after a pick.
         self._theme_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         for definition in THEME_DEFINITIONS:
             self._theme_combo.addItem(definition.label, definition.key)

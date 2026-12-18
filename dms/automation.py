@@ -200,9 +200,6 @@ def load_automation(path: Path) -> AutomationDefinition:
 
 
 def save_automation(path: Path, automation: AutomationDefinition) -> None:
-    # Automations are user-authored work; a crash mid-save must not truncate
-    # one. Mode is left at the process default because these files live in the
-    # user's Documents folder and carry no secrets.
     atomic_write_json(path, automation.to_dict(), mode=None)
 
 

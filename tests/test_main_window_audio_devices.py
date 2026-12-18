@@ -218,8 +218,6 @@ def test_windows_mismatched_backends_block_queue_start(make_main_window, monkeyp
 
     window = _device_window(make_main_window, settings)
     window.devices.refresh_devices()
-    # Input first: choosing an input re-matches the output, so the mismatch
-    # only survives when the output is changed afterwards.
     window.measure_tab.in_dev_combo.setCurrentIndex(window.measure_tab.in_dev_combo.findData(43))
     window.measure_tab.out_dev_combo.setCurrentIndex(window.measure_tab.out_dev_combo.findData(6))
 
@@ -342,7 +340,6 @@ def test_manual_refresh_preserves_valid_device_selection(make_main_window, monke
     window.devices.refresh_devices()
     window.measure_tab.out_dev_combo.setCurrentIndex(window.measure_tab.out_dev_combo.findData(6))
     window.measure_tab.in_dev_combo.setCurrentIndex(window.measure_tab.in_dev_combo.findData(17))
-    # Channel last: choosing an input device rebuilds the channel list.
     window.measure_tab.ch_combo.setCurrentIndex(1)
     window._settings.set("input_channel", 1)
     window._settings.set("output_device", window.devices.current_output_device_setting())
@@ -423,11 +420,9 @@ def test_check_devices_uses_the_lists_the_poller_hands_it(make_main_window, monk
     window.devices.refresh_devices = lambda: refreshed.append(True)
     _forbid_enumeration(monkeypatch)
 
-    # Same device set as the last refresh: nothing to do, nothing enumerated.
     window.devices.check_devices(outputs, inputs)
     assert refreshed == []
 
-    # One output gone: the window re-selects because it is idle.
     window.devices.check_devices(outputs[1:], inputs)
     assert refreshed == [True]
     assert window.devices.dirty is False
@@ -477,7 +472,6 @@ def test_sync_device_poller_pauses_while_busy(make_main_window) -> None:
     window.devices.device_poller.stop()
     del window.devices.device_poller
 
-    # No poller yet: the guard must not raise during window construction.
     window.devices.sync_device_poller()
 
     window.devices.device_poller = poller

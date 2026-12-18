@@ -12,7 +12,6 @@ class CalibrationStore:
     def __init__(self) -> None:
         self._path = _config_dir() / "calibration.json"
         self._data: dict[str, float] = {}
-        # Set when calibration.json was damaged and moved aside.
         self.load_error: str | None = None
         self._load()
 
@@ -46,8 +45,6 @@ class CalibrationStore:
         if loaded is None:
             self._data = {}
             return
-        # A hand-edited file can hold non-numeric sensitivities; drop those
-        # rather than crashing the first dB SPL conversion that uses them.
         clean: dict[str, float] = {}
         for name, value in loaded.items():
             try:

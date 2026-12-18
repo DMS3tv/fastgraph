@@ -415,7 +415,6 @@ class MeasureTab(QWidget):
         row.addWidget(export_dir_btn)
 
         self.send_to_rnd_btn = QPushButton("Send to R&D")
-        # The R&D bridge is built after this tab, so it is looked up on click.
         self.send_to_rnd_btn.clicked.connect(lambda: self._window.rnd.send_measure_to_rnd())
         row.addWidget(self.send_to_rnd_btn)
 

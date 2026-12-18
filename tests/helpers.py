@@ -119,9 +119,6 @@ def variation_graph_state(**kwargs) -> GraphState:
     return state
 
 
-# Alignment: a short noise excitation keeps each alignment test fast.
-
-
 def noise_sweep(length: int) -> np.ndarray:
     rng = np.random.default_rng(1234)
     sweep = rng.normal(0.0, 0.2, length).astype(np.float32)

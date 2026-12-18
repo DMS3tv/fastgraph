@@ -71,9 +71,7 @@ def test_delta_mode_retitles_pins_the_range_and_hides_comparisons(qapp) -> None:
         low, high = widget._bot_plot.getPlotItem().getViewBox().viewRange()[1]
         assert low == -_DELTA_Y_LIMIT_DB
         assert high == _DELTA_Y_LIMIT_DB
-        # A delta is not a response curve, so the aspect lock is released.
         assert widget._bot_plot.getPlotItem().getViewBox().state["aspectLocked"] is False
-        # The target itself is meaningless on a delta axis.
         assert widget._compare_items == []
 
         widget.set_delta_mode(False)
@@ -145,7 +143,6 @@ def test_sweeps_average_and_pending_share_one_graph(qapp) -> None:
         assert widget._pending_item.zValue() > widget._bot_item.zValue()
         assert widget._pending_item.opts["pen"].color() != widget._bot_item.opts["pen"].color()
 
-        # Variation replaces sweeps and average; the pending sweep stays on top.
         flat = np.zeros(2)
         band = VariationBand(
             freqs=np.array([100.0, 1000.0]), p10=flat, p25=flat, median=flat, p75=flat, p90=flat
@@ -154,7 +151,6 @@ def test_sweeps_average_and_pending_share_one_graph(qapp) -> None:
         assert widget._sweep_items == [] and widget._bot_item is None
         assert widget._pending_item is not None
 
-        # Keep or Fail clears it.
         widget.update_curves([sweep, sweep], sweep)
         assert widget._pending_item is None
     finally:

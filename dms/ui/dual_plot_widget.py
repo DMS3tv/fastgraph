@@ -46,13 +46,8 @@ _BAND_OUTER = (110, 160, 220, 55)
 _BAND_INNER = (130, 185, 255, 90)
 _BAND_MEDIAN = (170, 215, 255, 220)
 
-#: Distortion overlay: fixed secondary-axis range, in dB relative to the
-#: fundamental. -110 dB is below anything a real measurement resolves and
-#: -20 dB is 10 % THD, so the scale never moves under the reader.
 _DISTORTION_Y_MIN = -110.0
 _DISTORTION_Y_MAX = -20.0
-#: Series name -> (base colour, line width). Drawn dashed so the overlay never
-#: reads as another response curve.
 _DISTORTION_STYLE = {
     "THD": ("#e0533d", 1.6),
     "H2": ("#e2a03f", 1.2),
@@ -66,14 +61,8 @@ _Y_WINDOW_DB = 30.0
 _Y_DEFAULT_TOP_DB = 15.0
 _Y_TOP_HEADROOM_DB = 1.0
 
-#: Target comparison. The target is drawn thin and dashed behind the average so
-#: it never competes with the measurement; reference layers are thin but solid
-#: because they are measurements too.
 _TARGET_WIDTH = 1.2
 _REFERENCE_WIDTH = 1.3
-#: Delta view: a fixed +/-12 dB window. The aspect lock (25 dB per decade) is
-#: released while it is on, because a difference curve is not a response curve
-#: and forcing the response aspect on it would rescale the frequency axis.
 _DELTA_Y_LIMIT_DB = 12.0
 _DELTA_TITLE = "Delta vs Target (1/12 Oct)"
 _AVERAGE_TITLE = "Measurements and Average (1/48 Oct RMS)"
@@ -136,8 +125,6 @@ def _full_x_range() -> tuple[float, float]:
 def _configure_plot_widget(pw: pg.PlotWidget) -> None:
     ax = pw.getAxis("bottom")
     ax.setLabel("Frequency", units="Hz")
-    # The tick labels already read 20 … 20k; pyqtgraph would otherwise pick a
-    # prefix (kHz, even MHz) from the log10 view range and mislabel the axis.
     ax.enableAutoSIPrefix(False)
     pw.getAxis("left").setLabel("Magnitude", units="dB")
     pw.setLogMode(x=True, y=False)
@@ -182,15 +169,9 @@ class DualPlotWidget(QWidget):
         self._bot_item: pg.PlotDataItem | None = None
         self._pending_item: pg.PlotDataItem | None = None
         self._bot_extra_items: list[object] = []
-        # The distortion overlay lives in its own ViewBox, so its items are
-        # tracked separately from ``_bot_extra_items``: removing them from the
-        # bottom PlotWidget would not detach them from that ViewBox.
         self._distortion_vb: pg.ViewBox | None = None
         self._distortion_items: list[object] = []
         self._last_distortion: tuple[np.ndarray, dict] | None = None
-        # Target comparison. These live on the bottom PlotWidget but outside
-        # ``_bot_extra_items`` so a plain redraw of the average or the
-        # variation band does not take them down with it.
         self._target_curve: tuple[np.ndarray, np.ndarray] | None = None
         self._reference_layers: list[tuple[str, np.ndarray, np.ndarray, str]] = []
         self._compare_items: list[object] = []
@@ -301,8 +282,6 @@ class DualPlotWidget(QWidget):
             right.setTextPen(pg.mkPen(foreground))
             distortion_freqs, distortion_series = self._last_distortion
             self.set_distortion_overlay(distortion_freqs, distortion_series)
-        # Target and reference pens are contrast-corrected against the plot
-        # background, so they have to be rebuilt for the new theme.
         self._redraw_compare_layers()
         self.update()
 
@@ -339,15 +318,10 @@ class DualPlotWidget(QWidget):
         self._pending = None
         self._clear_items()
         self.set_distortion_overlay(None, None)
-        # A full reset takes the comparison layers down too. The window
-        # re-pushes whatever target and references are still loaded right
-        # after it clears, so nothing the user chose is silently lost.
         self._target_curve = None
         self._reference_layers = []
         self.set_delta_mode(False)
         self._redraw_compare_layers()
-
-    # Target comparison (target curve, A/B references, delta view)
 
     def set_target_curve(
         self,
@@ -416,16 +390,11 @@ class DualPlotWidget(QWidget):
         for item in self._compare_items:
             self._bot_plot.removeItem(item)
         self._compare_items.clear()
-        # The legend is created once and reused: pyqtgraph re-anchors a
-        # LegendItem inside setParentItem(), so detaching it would raise.
         legend = self._compare_legend
         if legend is not None:
             legend.clear()
             legend.hide()
 
-        # In delta view the bottom curve is already measured *against* the
-        # target, so a target line (and any absolute reference) would sit on a
-        # scale it does not belong to. Nothing comparative is drawn there.
         if self._delta_mode:
             return
 
@@ -469,8 +438,6 @@ class DualPlotWidget(QWidget):
             legend.addItem(item, name)
         legend.show()
 
-    # Distortion overlay (secondary right axis on the bottom viewport)
-
     def set_distortion_overlay(
         self,
         freqs: np.ndarray | None,
@@ -487,8 +454,6 @@ class DualPlotWidget(QWidget):
             if self._distortion_vb is not None:
                 self._distortion_vb.removeItem(item)
         self._distortion_items.clear()
-        # The legend is created once and reused: pyqtgraph re-anchors a
-        # LegendItem inside setParentItem(), so detaching it would raise.
         legend = getattr(self, "_distortion_legend", None)
         if legend is not None:
             legend.clear()
@@ -523,11 +488,6 @@ class DualPlotWidget(QWidget):
             vb.addItem(item)
             self._distortion_items.append(item)
 
-        # A small legend so the operator can tell THD from H2 and H3; it is
-        # parented to the overlay view so it hides with it.
-        # Anchor to the plot's own ViewBox (the supported anchor parent); the
-        # entries sample the overlay items' pens, so the parent does not matter
-        # for what is shown.
         legend = getattr(self, "_distortion_legend", None)
         if legend is None:
             legend = pg.LegendItem(offset=(-12, 8), verSpacing=-4)
@@ -565,7 +525,6 @@ class DualPlotWidget(QWidget):
         plot_item = self._bot_plot.getPlotItem()
         vb.setGeometry(plot_item.vb.sceneBoundingRect())
         vb.linkedViewChanged(plot_item.vb, vb.XAxis)
-        # The Y range is deliberately fixed; the x-link can otherwise drag it.
         vb.setYRange(_DISTORTION_Y_MIN, _DISTORTION_Y_MAX, padding=0)
 
     def set_between_plots_widget(self, widget: QWidget) -> None:
@@ -649,8 +608,6 @@ class DualPlotWidget(QWidget):
                 exporter = pyqtgraph.exporters.SVGExporter(pw.plotItem)
                 exporter.export(path)
 
-    # Internal drawing
-
     def _clear_items(self) -> None:
         self._reveal_timer.stop()
         self._reveal_item = None
@@ -681,9 +638,6 @@ class DualPlotWidget(QWidget):
         average = self._last_average
         framed: list[tuple[np.ndarray, np.ndarray]] = []
         if self._delta_mode:
-            # The caller hands the delta curve in through ``average`` (and the
-            # pending sweep as a delta); sweeps and the band are meaningless
-            # against a target and are skipped.
             self._bot_plot.setTitle(_DELTA_TITLE)
             if self._has_points(average):
                 self._bot_item = self._plot(
@@ -760,10 +714,6 @@ class DualPlotWidget(QWidget):
         pw: pg.PlotWidget,
         curves: list[tuple[np.ndarray, np.ndarray]],
     ) -> None:
-        # Default framing is -15..+15 dB around 0 dB. If peaks exceed the top,
-        # shift the 30 dB window upward. Both ranges are set together so the
-        # aspect lock widens the dB window on a tall graph instead of cropping
-        # the frequency axis.
         all_db = np.concatenate([m for _, m in curves]) if curves else np.array([])
         hi = _Y_DEFAULT_TOP_DB
         if len(all_db) > 0:

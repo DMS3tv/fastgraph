@@ -66,8 +66,6 @@ def save_measure_snapshot(snapshot: Mapping[str, Any], path: Path | str) -> Path
     writes it from a worker, so it must not need the live session object.
     """
     target = Path(path)
-    # Parse-back validation: if the bytes on disk cannot be read as a
-    # session, the previous file is left exactly as it was.
     atomic_write_text(
         target,
         json.dumps(dict(snapshot), indent=2),

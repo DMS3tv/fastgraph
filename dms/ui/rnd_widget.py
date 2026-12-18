@@ -359,8 +359,6 @@ class RnDPlotWidget(QWidget):
         if len(freqs) < 2:
             return []
         tokens = tokens_for(self._theme, brand_mode=self._brand_mode)
-        # The dither fill is drawn as given, so it is stepped here as a group;
-        # plain edges are stepped one by one through ``_plot_curve``.
         shown = (freqs, upper, lower)
         if tokens.dither_chrome:
             shown = retro_step_group(freqs, (upper, lower))
@@ -1103,8 +1101,6 @@ class RnDWidget(QWidget):
             if group is None:
                 return
             if column == 0:
-                # Rows read "Name (3)"; only that trailing count is stripped, so
-                # a group genuinely called "Prototype (v2)" keeps its name.
                 text = rnd_tree_items.GROUP_COUNT_SUFFIX.sub("", item.text(0).strip()).strip()
                 if text:
                     group.name = text
@@ -1415,9 +1411,6 @@ class RnDWidget(QWidget):
             _freqs, displayed = self.displayed_measurement_curve(measurement, group=group)
             if top and measurement.top_visible:
                 measurements.append((measurement, displayed))
-            # View 2 honours the row's own checkbox for grouped measurements as
-            # well: the group's View 2 decides whether the group is shown at
-            # all, the row decides whether that measurement is part of it.
             if not top and measurement.pinned:
                 measurements.append((measurement, displayed))
         return measurements

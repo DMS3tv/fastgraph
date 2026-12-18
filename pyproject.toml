@@ -6,9 +6,9 @@ extend-exclude = ["build", "dist", "releases", ".venv"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "C90", "PLR0915"]
 ignore = [
-    "E501",   # line length is handled by the formatter
-    "SIM108", # ternaries are not clearer than short if/else blocks
-    "B905",   # zip(strict=...) on every call is noise
+    "E501",
+    "SIM108",
+    "B905",
 ]
 
 [tool.ruff.lint.isort]
@@ -26,7 +26,7 @@ addopts = "-q -p no:cacheprovider"
 filterwarnings = ["default::pytest.PytestWarning"]
 
 [tool.ruff.lint.per-file-ignores]
-"tools/render_tabs.py" = ["E402"]  # environment and config patches must precede the Qt imports
+"tools/render_tabs.py" = ["E402"]
 
 [tool.mypy]
 files = [
@@ -41,7 +41,6 @@ files = [
   "dms/two_channel.py",
 ]
 ignore_missing_imports = true
-# Type-check imported dms modules, but report errors only in the files above.
 follow_imports = "silent"
 check_untyped_defs = false
 warn_unused_ignores = true

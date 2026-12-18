@@ -24,7 +24,6 @@ from dms.processing import HarmonicAnalysis
 from dms.recovery import RecoveryCandidate
 from dms.ui.modern_button import ModernButton as QPushButton
 
-#: Band the pass/fail summary reports THD over.
 _DISTORTION_SUMMARY_F_MIN = 100.0
 _DISTORTION_SUMMARY_F_MAX = 10000.0
 
@@ -405,8 +404,6 @@ class PassFailDialog(QDialog):
 
     def _add_deviation_box(self, layout: QVBoxLayout, deviation_summary: str | None) -> None:
         if deviation_summary:
-            # How far this one sweep sits from the loaded target. Muted and
-            # monospaced: it is context for the decision, not the decision.
             deviation_box = QFrame()
             deviation_box.setObjectName("diagnostic_box")
             deviation_layout = QVBoxLayout(deviation_box)

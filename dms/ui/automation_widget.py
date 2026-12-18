@@ -39,7 +39,6 @@ from dms.ui.console_widget import ConsoleWidget
 from dms.ui.modern_button import ModernButton as QPushButton
 from dms.ui.theme_surface import DitherSurface
 
-#: One column per step field, in table order.
 _STEP_COLUMNS = (
     "If",
     "Left",
@@ -223,9 +222,6 @@ class EventsWidget(DitherSurface):
 
         steps_box = QGroupBox("Event Rows")
         steps_layout = QVBoxLayout(steps_box)
-        # Every field of a step has its own column. Sharing one column between
-        # the condition's value and the step's value silently rewrote files on
-        # the first save after a load.
         self._steps = QTableWidget(0, len(_STEP_COLUMNS))
         self._steps.setHorizontalHeaderLabels(list(_STEP_COLUMNS))
         self._steps.horizontalHeader().setStretchLastSection(False)
@@ -286,8 +282,6 @@ class EventsWidget(DitherSurface):
     def duplicate_automation(self) -> None:
         """Open a copy of the current automation, leaving the original intact."""
         current = self.current_automation()
-        # The source keeps its own id: blanking it used to make the next save
-        # of the original write a second file under a new identity.
         copy = AutomationDefinition.from_dict(
             current.to_dict() | {"id": "", "name": current.name + " Copy"}
         )

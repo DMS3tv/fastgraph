@@ -41,8 +41,6 @@ def test_log_spaced_regression_values_are_unchanged() -> None:
 
     _, smoothed = smooth_fractional_octave(freqs, values, fraction=12)
 
-    # 1e-12: identical to the last digit on one machine, but numpy builds on
-    # other platforms differ in the final bits.
     assert smoothed[:3].tolist() == pytest.approx(
         [-0.20694204097495492, -0.46566632738355096, -0.7754552495519318], abs=1e-12
     )
@@ -82,7 +80,6 @@ def test_a_linear_grid_keeps_a_low_frequency_feature_local() -> None:
 
     _, smoothed = smooth_fractional_octave(freqs, values, fraction=6)
 
-    # 1/6 octave around 50 Hz reaches roughly 47-53 Hz, not down to 20 Hz.
     assert float(smoothed[0]) < 0.05
     assert float(np.max(smoothed)) > 0.5
     assert 45.0 < float(freqs[int(np.argmax(smoothed))]) < 55.0

@@ -46,7 +46,6 @@ from dms.processing import (  # noqa: E402
 
 CANAL_DRAWS = 4000
 SEED = 20260927
-# Input header keys copied into the output for provenance.
 PROVENANCE_KEYS = (
     "Population",
     "Weighting",
@@ -79,7 +78,6 @@ def read_population(path: Path) -> tuple[dict[str, np.ndarray], list[str], bool]
         p10, p90 = median - _Z_P90 * sigma, median + _Z_P90 * sigma
         p0, p100 = c1, c5
     else:
-        # ponytail: no extrema in a P10..P90 file, so the envelope is the 10-90 band.
         p10, p90 = c1, c5
         p0, p100 = c1, c5
     cols = {
@@ -139,8 +137,6 @@ def build(
     sigma_bc = sigma_from_percentiles(bc["p10"], bc["p25"], bc["p75"], bc["p90"])
     sigma_cn = sigma_from_percentiles(cn["p10"], cn["p25"], cn["p75"], cn["p90"])
     sigma = np.sqrt(sigma_bc**2 + sigma_cn**2)
-    # Widen each input offset from the median by sigma/sigma_bc: identical to
-    # median -/+ Z*sigma for a symmetric input, but keeps the measured skew.
     ok = sigma_bc > 1e-9
     scale = np.divide(sigma, sigma_bc, out=np.zeros_like(sigma), where=ok)
     out = {"median": median}

@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 PHONE_BOOK_REMOTE_PATH = "data/phone_book.json"
 DATA_UPLOAD_DIR = "data"
 DEFAULT_CONNECT_TIMEOUT = 20.0
-# (host, port, fingerprint, key_type) -> True to trust and pin this key.
 HostKeyConfirmCallback = Callable[[str, int, str, str], bool]
 
 
@@ -129,7 +128,6 @@ def build_phone_book_name_stem(session: SessionData, name_modifier: str) -> str:
         modifier = modifier[:-4].strip()
     if not modifier:
         return base
-    # Phone-book entries should not carry terminal side/unit tags such as L, R, L1, R2.
     modifier = re.sub(r"(?:^|\s+)[LR](?:\d+)?$", "", modifier, flags=re.IGNORECASE).strip()
     if not modifier:
         return base
@@ -255,8 +253,6 @@ def open_sftp_connection(
         authentication_method="password",
         connect_timeout_s=float(connect_timeout),
     )
-    # A bare Transport((host, port)) blocks forever on a black-holed route;
-    # connecting the socket ourselves bounds the wait.
     sock = socket.create_connection((host, int(port)), timeout=float(connect_timeout))
     try:
         transport = paramiko.Transport(sock)
@@ -266,8 +262,6 @@ def open_sftp_connection(
         raise
     try:
         _emit_diagnostic("transport_created")
-        # start_client() completes the key exchange only. Authentication is a
-        # separate call below so the host key can be checked in between.
         transport.start_client(timeout=float(connect_timeout))
         _verify_host_key(
             transport,
@@ -294,7 +288,6 @@ def open_sftp_connection(
             exception_message=_scrub_secret(exc, password),
             **_transport_diagnostics(transport),
         )
-        # Transport.close() also shuts the socket we handed it.
         transport.close()
         raise
 

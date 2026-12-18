@@ -45,7 +45,6 @@ def _old_band(curves, grid, smoothing, hrtf) -> dict[str, np.ndarray]:
         "median": np.percentile(mat, 50, axis=0),
         "p75": np.percentile(mat, 75, axis=0),
         "p90": np.percentile(mat, 90, axis=0),
-        # The extrema are the exact row minimum and maximum.
         "p0": mat.min(axis=0),
         "p100": mat.max(axis=0),
     }

@@ -44,7 +44,6 @@ from dms.session import SessionData
 from dms.ui.curator_widget import CuratorWidget
 
 _FREQS = np.logspace(np.log10(20.0), np.log10(20000.0), 4000)
-# Arbitrary shape with a non-zero 1 kHz level, so any re-zero is visible.
 _KNOWN = 7.0 + 3.0 * np.sin(np.log10(_FREQS) * 4.0) - 0.5 * np.log10(_FREQS)
 
 
@@ -75,7 +74,6 @@ def test_normalize_at_1khz_subtracts_the_interpolated_reference() -> None:
 
     result = normalize_at_1khz(freqs, mag)
 
-    # Halfway between 900 Hz (2 dB) and 1100 Hz (4 dB) is 3 dB.
     np.testing.assert_array_equal(result, mag - 3.0)
     assert float(np.interp(1000.0, freqs, result)) == pytest.approx(0.0, abs=1e-12)
     with pytest.raises(ValueError, match="out of data range"):
@@ -89,7 +87,7 @@ def test_rms_average_is_a_power_mean_and_rezeroes_only_when_asked() -> None:
     _, raw = compute_rms_average(flat, normalize_ref=False)
     power_mean = 10.0 * np.log10((1.0 + 10.0**0.6) / 2.0)
     np.testing.assert_allclose(raw, power_mean, atol=1e-12)
-    assert raw[0] == pytest.approx(3.963, abs=1e-3)  # not the 3 dB a dB mean gives
+    assert raw[0] == pytest.approx(3.963, abs=1e-3)
 
     sloped = [(freqs, np.array([2.0, 5.0, 1.0])), (freqs, np.array([4.0, 11.0, 3.0]))]
     grid, zeroed = compute_rms_average(sloped, normalize_ref=True)
@@ -135,7 +133,6 @@ def test_dbspl_mode_adds_the_calibrated_offset_and_skips_the_rezero(
     np.testing.assert_allclose(pending[1] - unshifted[1], offset, rtol=0, atol=1e-9)
     assert abs(_value_at_1khz(pending)) > 1.0
 
-    # Uncalibrated input: falls back to the 1 kHz reference path.
     fallback = _sweep_ready_window(make_main_window, monkeypatch, {"measure_level_mode": "dbspl"})
     fallback.devices.current_input_device_info = lambda: {"name": "Uncalibrated"}
     fallback.measure.on_sweep_finished(np.zeros(8), np.zeros(8))
@@ -240,10 +237,8 @@ def test_curator_offset_to_1khz_uses_the_corrected_curve(qapp) -> None:
 
         assert plain.vertical_offset_db == -8.0
         np.testing.assert_allclose(apply_layer_transform(plain).mag_db, [-4.0, 0.0, -6.0])
-        # Corrected curve is source - HRTF = [3, 5, 2]; the offset cancels its 5 dB.
         assert with_hrtf.vertical_offset_db == -5.0
         np.testing.assert_allclose(apply_layer_transform(with_hrtf).mag_db, [-2.0, 0.0, -3.0])
-        # Source arrays are never modified.
         np.testing.assert_array_equal(plain.curve.mag_db, source)
         np.testing.assert_array_equal(with_hrtf.curve.mag_db, source)
     finally:

@@ -46,8 +46,6 @@ def _status_accent_colors(tokens: ThemeTokens) -> dict[str, tuple[str, str, str]
             "amber": ("#453A1C", "#554823", "#E3C67C"),
         }
     if tokens.name in {JOEL, JOEL_DARK}:
-        # Monochrome: start is the inverted ink button, the rest stay paper
-        # with only keep/fail text carrying colour.
         ink, paper, hover = tokens.text, tokens.background, tokens.control_hover
         return {
             "keep": (paper, hover, tokens.positive),
@@ -285,10 +283,6 @@ class ThemeController(QObject):
         settings: SettingsManager,
         parent: QObject | None = None,
     ) -> None:
-        # The controller is deliberately not parented to the application. The
-        # owner (main.py or a MainWindow) keeps it alive; parenting it to the
-        # QApplication made every controller permanent for the process
-        # lifetime, which mattered for tests that build many windows.
         super().__init__(parent)
         self._app = app
         self._settings = settings
@@ -336,9 +330,6 @@ class ThemeController(QObject):
             tokens = tokens_for(self._theme)
             print_fonts = tokens.flat_controls and tokens.dither_chrome
 
-        # Qt re-polishes every live widget on setStyleSheet even when the
-        # sheet is unchanged, so skip the whole application when nothing
-        # differs from what is already applied.
         if (
             self._app.property("fastgraphVisualMode") == mode
             and self._app.styleSheet() == stylesheet

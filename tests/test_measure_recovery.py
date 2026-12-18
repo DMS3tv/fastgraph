@@ -141,8 +141,6 @@ def test_clean_exit_marker_suppresses_recovery_on_the_next_start(
     leftover = manager.current_path.read_text(encoding="utf-8")
 
     manager.shutdown_clean()
-    # A leftover generation without the marker must still be offered, so put
-    # one back and check the marker alone is what suppresses it.
     manager.current_path.write_text(leftover, encoding="utf-8")
 
     assert measure_recovery_manager(tmp_path / "recovery").candidates() == []

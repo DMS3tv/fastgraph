@@ -32,7 +32,6 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, keeps sounddevice out
     from dms.audio_engine import SweepWorker
 
 
-#: How long, in milliseconds, to wait for a sweep thread to terminate.
 DEFAULT_WAIT_MS = 4000
 
 
@@ -58,12 +57,11 @@ class _SweepThread(QThread):
 class SweepRunner(QObject):
     """Start, abort and join the sweep thread; re-emit the worker's signals."""
 
-    finished = pyqtSignal(np.ndarray, np.ndarray)  # recording, sweep
+    finished = pyqtSignal(np.ndarray, np.ndarray)
     error = pyqtSignal(str)
-    progress = pyqtSignal(float)  # 0.0 … 1.0
+    progress = pyqtSignal(float)
     timing_quality = pyqtSignal(float, float, float, float)
     measurement_diagnostics = pyqtSignal(object)
-    #: Emitted once the thread has been joined and its objects released.
     idle = pyqtSignal()
 
     def __init__(
@@ -160,7 +158,6 @@ class SweepRunner(QObject):
     def _on_thread_finished(self) -> None:
         thread = self.sender()
         if thread is not self._thread:
-            # Already released synchronously by start()/abort()/shutdown().
             return
         self._finalize(self._thread)
 

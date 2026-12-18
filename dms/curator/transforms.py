@@ -187,13 +187,11 @@ def combine_variation_layers(layers: list[LayerState]) -> CurveData:
         base_weights = np.ones(len(layers), dtype=float)
 
     weights = base_weights[:, None] * np.vstack(coverage)
-    # Frequencies no layer covers fall back to every layer's edge-held value.
     uncovered = np.sum(weights, axis=0) <= 0.0
     if np.any(uncovered):
         weights[:, uncovered] = base_weights[:, None]
 
     percentiles = _mixture_percentiles(np.vstack(means), np.vstack(sigmas), weights)
-    # The pooled extrema are the outermost of every layer's, when all have them.
     p0 = p100 = None
     if all(len(pair) == 2 for pair in extrema):
         p0 = np.min([pair[0] for pair in extrema], axis=0)

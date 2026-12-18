@@ -74,11 +74,6 @@ def test_dither_stylesheet_uses_rust_start_accent() -> None:
 
 
 def test_existing_theme_stylesheets_match_pre_dither_status_snapshots() -> None:
-    # A blunt guard: it fails for any stylesheet edit at all, including a
-    # purely additive one. Re-snapshot it only after confirming with
-    # ``git diff dms/theme.py`` that nothing existing was changed.
-    # Last re-snapshotted 2026-09-10 for the ::menu-indicator rule that stops
-    # the Session and Compare menu buttons from drawing a second arrow.
     expected = {
         DARK: "ad3eeca399558168b9791e20a9a3a1fbec9da1c65bfa78c23c0ea8a1f3c0ec92",
         LIGHT: "745c3bcd340ad60d69266e4bb23a712fd71b7733d1ab7b3673c330b749163bc7",

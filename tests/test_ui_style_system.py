@@ -444,8 +444,6 @@ def test_modern_button_animates_hover_and_press(qapp) -> None:
     button.resize(button.sizeHint())
 
     def finish(animation) -> None:
-        # Wait for the animation to end, not for a fixed time: a loaded
-        # machine can deliver the animation's frames late.
         assert pump_until(qapp, lambda: animation.state() == QAbstractAnimation.State.Stopped)
 
     button._animate_hover(1.0)

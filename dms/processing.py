@@ -9,18 +9,12 @@ from typing import NamedTuple
 
 import numpy as np
 
-#: The shared analysis grid: 1200 log-spaced points over 20 Hz - 20 kHz with an
-#: exact 1 kHz reference point (see :func:`log_grid`).
 GRID_POINTS = 1200
 F_LOW = 20.0
 F_HIGH = 20000.0
 F_REF = 1000.0
-#: Default fractional-octave smoothing (1/48 octave).
 DEFAULT_SMOOTHING = 48
 
-#: Standard-normal quantiles for the 90th and 75th percentiles. Percentile
-#: columns are converted to a sigma through these, so independent spreads can
-#: be added in quadrature.
 _Z_P90 = 1.2815515655446004
 _Z_P75 = 0.6744897501960817
 
@@ -53,11 +47,9 @@ def generate_log_sweep(
     n = int(duration * fs)
     t = np.arange(n) / fs
     R = np.log(f_high / f_low)
-    # Farina log sweep phase
     phase = 2.0 * np.pi * f_low * duration / R * (np.exp(t * R / duration) - 1.0)
     sweep = np.sin(phase)
 
-    # Cosine fade in/out to avoid clicks
     fade_n = min(int(fade_ms * 1e-3 * fs), n // 10)
     if fade_n > 0:
         fade = np.sin(np.linspace(0, np.pi / 2, fade_n)) ** 2
@@ -94,21 +86,13 @@ def compute_frequency_response(
     return frequency_response_from_ir(ir_window, fs, f_low=f_low, f_high=f_high)
 
 
-# Sweep deconvolution — circular impulse response and its windows
-
-#: Search span for the linear peak around index 0, in milliseconds.
 PEAK_SEARCH_PRE_MS = 5.0
 PEAK_SEARCH_POST_MS = 50.0
 
-#: Fraction of the distance to the neighbouring distortion packet that a
-#: harmonic window is allowed to span.
 HARMONIC_WINDOW_SPAN = 0.45
 
-#: Samples either side of the analytic packet position that the refinement
-#: search for a distortion packet's peak is allowed to move.
 HARMONIC_PEAK_REFINE_SAMPLES = 400
 
-#: Hard ceiling on the automatic post-peak window length, in milliseconds.
 MAX_AUTO_POST_MS = 300.0
 
 
@@ -257,7 +241,6 @@ def _half_hann_window(n: int, fs: int, head_taper_ms: float, tail_taper_ms: floa
     w = np.ones(n, dtype=np.float64)
     n_head = max(0, int(round(head_taper_ms * 1e-3 * fs)))
     n_tail = max(0, int(round(tail_taper_ms * 1e-3 * fs)))
-    # Never let the two tapers meet in the middle.
     n_head = min(n_head, n // 2)
     n_tail = min(n_tail, n - n_head)
     if n_head > 0:
@@ -323,8 +306,6 @@ def window_impulse_response(
     post_ms = max(0.0, float(post_ms))
 
     if post_ms == 0.0:
-        # Nothing to window against: hand back the whole circular response, so
-        # the spectrum is the plain deconvolution the legacy path produced.
         return ir.copy()
 
     n_pre = max(0, int(round(max(0.0, float(pre_ms)) * 1e-3 * fs)))
@@ -390,9 +371,6 @@ class HarmonicAnalysis:
     thd_percent: np.ndarray
 
 
-#: Fraction of the harmonic band limit (sweep top frequency or Nyquist) above
-#: which an order is reported as NaN, so the window taper at the band edge
-#: never shows as a rise in the distortion curves.
 _HARMONIC_LIMIT_GUARD = 0.9
 
 
@@ -418,8 +396,6 @@ def harmonic_responses(
     fs = int(deconv.fs)
     ir = np.asarray(deconv.ir, dtype=np.float64)
 
-    # One extra order so the highest requested packet has a right-hand
-    # neighbour to measure its window against.
     needed = [1] + wanted + [max(wanted) + 1]
     offsets = harmonic_time_offsets(
         needed, duration_s=deconv.duration_s, f_low=f_low, f_high=f_high
@@ -428,8 +404,6 @@ def harmonic_responses(
     windows: dict[int, np.ndarray] = {}
     for k in [1] + wanted:
         centre = int(deconv.peak_index) - int(round(offsets[k] * fs))
-        # Refine on the real packet peak; the analytic position is exact only
-        # for an ideal sweep.
         search = np.arange(
             centre - HARMONIC_PEAK_REFINE_SAMPLES,
             centre + HARMONIC_PEAK_REFINE_SAMPLES + 1,
@@ -438,8 +412,6 @@ def harmonic_responses(
         centre = int(search[int(np.argmax(np.abs(local)))])
 
         if k == 1:
-            # Nothing but silence sits after the linear response, so mirror the
-            # distance to H2 on both sides.
             span_after = offsets[2]
             span_before = offsets[2]
         else:
@@ -460,9 +432,6 @@ def harmonic_responses(
         _, mag_k = _band_response(padded[k], fs, f_low * k, f_high * k, n_points, f_ref=F_REF * k)
         rel = mag_k - linear_db
         harmonic_freqs = grid_freqs * k
-        # Mask a little below the hard limit: the last few percent before
-        # the harmonic reaches the sweep's top frequency (or Nyquist) carry
-        # the window taper and the band edge, which read as a spurious rise.
         limit = _HARMONIC_LIMIT_GUARD * min(nyquist, f_high)
         rel = np.where(harmonic_freqs > limit, np.nan, rel)
         order_db[k] = rel
@@ -580,7 +549,6 @@ def log_grid(
     target = np.logspace(np.log10(f_low), np.log10(f_high), n_points)
     idx_ref = int(np.argmin(np.abs(target - f_ref)))
     target[idx_ref] = f_ref
-    # Ensure sorted (replacing shouldn't break sort, but guard it)
     return np.sort(target)
 
 
@@ -823,7 +791,6 @@ class VariationBand(NamedTuple):
     median: np.ndarray
     p75: np.ndarray
     p90: np.ndarray
-    # Population minimum and maximum; shifted by compensation, never combined.
     p0: np.ndarray | None = None
     p100: np.ndarray | None = None
 

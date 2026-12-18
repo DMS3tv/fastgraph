@@ -53,30 +53,20 @@ class QueueState(str, Enum):
     QUEUE_RUNNING = "queue_running"
 
 
-#: Total sweep attempts allowed for one queue index, including the first one.
 MAX_SWEEP_ATTEMPTS = 3
 
 
 class Effect(str, Enum):
     """Side effects the owning window must perform for a decision."""
 
-    #: Start (or schedule) the next sweep for the current index and stage.
     START_SWEEP = "start_sweep"
-    #: Start the second channel of a two-channel pair.
     START_SECOND_STAGE = "start_second_stage"
-    #: Show the pass/fail review dialog for the pending measurement.
     SHOW_REVIEW = "show_review"
-    #: Ask the operator whether to retry; see ``retry_attempt``/``retry_is_pair``.
     PROMPT_RETRY = "prompt_retry"
-    #: Show a terminal error dialog using ``QueueDecision.message``.
     SHOW_ERROR = "show_error"
-    #: Run the queue-complete path (status message, automation trigger).
     FINISH = "finish"
-    #: Restart the input level monitor.
     RESUME_MONITOR = "resume_monitor"
-    #: Repaint the plots and queue progress.
     REDRAW = "redraw"
-    #: Stop the Channel Balance tone before touching the audio device.
     STOP_BALANCE = "stop_balance"
 
 
@@ -87,16 +77,10 @@ class QueueDecision:
     state: QueueState
     effects: tuple[Effect, ...] = ()
     message: str = ""
-    #: For :attr:`Effect.PROMPT_RETRY`: the 1-based number of the attempt the
-    #: operator is being offered, i.e. the "X" in "Retry attempt X of 3".
     retry_attempt: int | None = None
-    #: For :attr:`Effect.PROMPT_RETRY`: whether the retry re-measures a whole
-    #: two-channel pair rather than a single sweep.
     retry_is_pair: bool = False
 
 
-#: Terminal message used when a two-channel second stage completes without a
-#: stored first channel. Matches the inline ``ValueError`` text.
 FIRST_CHANNEL_UNAVAILABLE = "The first channel result is unavailable."
 
 
@@ -114,16 +98,11 @@ class MeasurementQueue:
     max_attempts: int = MAX_SWEEP_ATTEMPTS
 
     state: QueueState = QueueState.IDLE
-    #: Number of measurements the queue must keep. 0 means "no queue".
     target: int = 0
-    #: Number of measurements kept so far in this queue.
     index: int = 0
-    #: Sweep attempts spent on the current index, including the running one.
     attempts: int = 0
 
-    #: Two-channel stage: 0 = not in a pair, 1 = first channel, 2 = second.
     stage: int = 0
-    #: Set when the first channel finished and the second must follow.
     start_second_stage: bool = False
 
     pending_curve: Any = None
@@ -147,8 +126,6 @@ class MeasurementQueue:
         halves of a pair could move channel 2 onto a different device.
         """
         return self.state == QueueState.IDLE and not self.is_active()
-
-    # The one place state is cleared
 
     def reset(self, *, keep_counters: bool = False) -> None:
         """Clear sweep-scoped state, and the counters unless asked not to.
@@ -219,9 +196,6 @@ class MeasurementQueue:
                 self.pending_pair_first_diagnostics = None
             effects = (Effect.STOP_BALANCE, Effect.START_SWEEP)
 
-        # These clear unconditionally before every sweep, including the second
-        # stage of a pair; the first channel's diagnostics are already parked in
-        # ``pending_pair_first_diagnostics``.
         self.last_timing_quality = None
         self.last_diagnostics = None
         self.last_distortion = None

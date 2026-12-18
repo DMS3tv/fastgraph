@@ -357,7 +357,6 @@ def test_export_options_default_to_the_reference_canvas_and_unit_weights(
     assert window._export_text_spin.value() == 1.0
     assert window.export_style().trace_width == 1.0
     assert window.export_style().text_size == 1.0
-    # The size list is 16:9 throughout and includes a 4K step.
     assert all(width * 9 == height * 16 for _label, (width, height) in EXPORT_SIZES)
     assert (3840, 2160) in [size for _label, size in EXPORT_SIZES]
 
@@ -559,7 +558,6 @@ def test_move_up_and_down_reorder_layers(make_curator, qapp) -> None:
         "Third",
     ]
 
-    # Moving past either end is a no-op rather than an error.
     window._selected_layer_id = window.graph_state.layers[0].id
     window._move_up_btn.click()
     assert [layer.name for layer in window.graph_state.layers][0] == "First"

@@ -36,9 +36,6 @@ def test_persistent_ui_write_replaces_session_override(monkeypatch, tmp_path: Pa
     assert "buffer_size" not in settings.session_overrides()
 
 
-# --- type coercion on load -------------------------------------------------
-
-
 def _write_settings(tmp_path: Path, payload: dict) -> None:
     (tmp_path / "settings.json").write_text(json.dumps(payload), encoding="utf-8")
 
@@ -118,7 +115,6 @@ def test_uncoercible_values_fall_back_to_defaults_and_are_recorded(
     assert settings.get("sweep_duration") == 2.0
     assert settings.get("update_check_enabled") is True
     assert settings.get("queue_count") == 5
-    # Untouched keys are still loaded normally.
     assert settings.get("theme") == "light"
     assert sorted(settings.corrected_keys) == [
         "queue_count",
@@ -208,7 +204,6 @@ def test_settings_manager_reports_a_corrupt_file_and_keeps_a_backup(
     assert settings.load_error is not None
     assert "settings.json" in settings.load_error
     assert len(corrupt_backups(tmp_path, "settings.json")) == 1
-    # Defaults are in use, and the next write starts a clean file.
     assert settings.get("sample_rate") == 48000
     settings.set("sample_rate", 44100)
     assert json.loads((tmp_path / "settings.json").read_text())["sample_rate"] == 44100

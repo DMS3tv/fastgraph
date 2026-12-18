@@ -50,12 +50,9 @@ _CONSOLE_SETTING_SPECS = {
     "output_level": ("float", -120.0, 0.0),
 }
 
-#: Triggers an automation step can raise itself. Queueing these would let an
-#: automation re-trigger itself without end, so the re-entrancy guard stays.
 _AUTOMATION_REENTRANT_TRIGGERS = {"export_complete", "app_error"}
 _AUTOMATION_QUEUE_LIMIT = 32
 
-#: Console commands that do what a risky action does, spelled as text.
 _RISKY_CONSOLE_PREFIXES = (
     "measure",
     "export",
@@ -64,8 +61,6 @@ _RISKY_CONSOLE_PREFIXES = (
     "rnd",
 )
 
-#: ``{name}`` placeholders, substituted in one pass so a value that contains
-#: another variable's placeholder is never expanded a second time.
 _AUTOMATION_VARIABLE_PATTERN = re.compile(r"\{([^{}]+)\}")
 
 _CONSOLE_SETTING_KEYS = {
@@ -291,8 +286,6 @@ class CommandController(QObject):
             current = float(raw or 0)
             delta = float(value or 1)
             result = current + delta if action == "increment_variable" else current - delta
-            # A counter that started as an int stays an int: "3" reads better
-            # than "3.0" in a prompt, an export name, or a comparison.
             keeps_int = isinstance(raw, int) and not isinstance(raw, bool)
             if keeps_int and float(delta).is_integer():
                 variables[target] = int(result)

@@ -9,10 +9,6 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-# --name "<App Name>" builds a differently named bundle with its own bundle
-# identifier (com.dms.fastgraph.<slug>), so a development build can live in
-# /Applications beside the released one and keeps its own permissions.
-# --icon <png> picks the square PNG the app icon is made from.
 APP_NAME="${FASTGRAPH_APP_NAME:-FastGraph Beta}"
 BUNDLE_ID="${FASTGRAPH_BUNDLE_ID:-}"
 ICON_SOURCE="$ROOT_DIR/fastgraph icon.png"
@@ -57,10 +53,6 @@ if [[ ! -x ".venv/bin/python" ]]; then
   exit 1
 fi
 
-# requirements.lock is the fully pinned build environment (app deps, test deps
-# and PyInstaller) so release builds are reproducible. Regenerate it after an
-# intentional upgrade with:
-#   .venv/bin/python -m pip freeze > requirements.lock
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.lock
 

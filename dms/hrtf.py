@@ -14,7 +14,6 @@ class HRTFCurve:
         self.is_variation = len(columns) in (5, 7)
         self.mags = columns[2] if self.is_variation else columns[0]
         self._variation = columns[:5] if self.is_variation else None
-        # Population minimum and maximum, when the file carries them.
         self._extrema = columns[5:7] if len(columns) == 7 else None
 
     def evaluate(self, freqs_hz: np.ndarray) -> np.ndarray:
@@ -86,7 +85,6 @@ class HRTFCurve:
         """
         variation = self.evaluate_variation(band.freqs)
         if variation is None:
-            # A mono HRTF has no spread of its own.
             correction = self.evaluate(band.freqs)
             return VariationBand(
                 band.freqs,

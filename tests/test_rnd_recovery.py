@@ -226,7 +226,6 @@ def test_save_as_to_another_session_keeps_that_sessions_photos(tmp_path: Path) -
     assert stranger_photo.is_file()
     assert incoming.source_path == str(destination)
 
-    # Saving again, now that this file is the session's own, does prune it.
     save_rnd_session(incoming, RnDPhotoStore(), destination)
     assert not stranger_photo.exists()
 

@@ -101,7 +101,6 @@ def test_rnd_group_variation_follows_group_viewport_visibility(make_main_window)
     first = rnd_measurement("m1", "First")
     second = rnd_measurement("m2", "Second")
     second.mag_db = np.array([2.0, 1.0])
-    # View 2 draws the rows that are pinned, so the band needs pinned rows.
     first.pinned = True
     second.pinned = True
     group = RnDGroup(
@@ -718,7 +717,6 @@ def test_rnd_remove_takes_every_selected_row_after_one_prompt(
     assert len(prompts) == 1
     assert "2 measurements" in prompts[0]
     assert [item.id for item in window._rnd_widget.session.measurements] == ["m3"]
-    # The group and its member survive: neither was selected.
     assert [item.id for item in window._rnd_widget.session.groups] == ["g1"]
     assert group.measurement_ids == ["m3"]
 

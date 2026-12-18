@@ -456,9 +456,6 @@ def test_marker_identity_rejects_reversed_coded_marker_order() -> None:
     write_at(rec, delay + layout.end_marker_1_start_sample, 2.0 * layout.end_marker_2)
     write_at(rec, delay + layout.end_marker_2_start_sample, 2.0 * layout.end_marker)
 
-    # The marker pair must not be trusted for timing. Because the sweep itself
-    # aligned with full confidence, the result is the sweep-correlation
-    # fallback with a visible warning rather than a hard failure.
     result = align_recording_to_layout(rec, sweep, layout, bluetooth_alignment_settings())
 
     assert result.diagnostics.alignment_mode == "sweep_fallback"
@@ -479,8 +476,6 @@ def test_duplicated_same_coded_marker_does_not_pass_as_valid_pair() -> None:
     ] = 0.0
     write_at(rec, delay + layout.end_marker_2_start_sample, 2.0 * layout.end_marker)
 
-    # A duplicated marker cannot be a valid pair, so marker timing is
-    # discarded; the perfectly aligned sweep is kept through the fallback.
     result = align_recording_to_layout(rec, sweep, layout, bluetooth_alignment_settings())
 
     assert result.diagnostics.alignment_mode == "sweep_fallback"

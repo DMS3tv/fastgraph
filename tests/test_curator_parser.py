@@ -296,7 +296,6 @@ def test_parse_reads_ordered_columns_seven_and_eight_as_extrema(tmp_path: Path) 
 
 def test_parse_ignores_extra_columns_that_are_not_extrema(tmp_path: Path) -> None:
     path = tmp_path / "extra.txt"
-    # Column 7 sits above P10: not a minimum.
     path.write_text("20 -2 -1 0 1 2 7 8\n1000 -3 -1 0 1 3 7 8\n", encoding="utf-8")
     curve = parse_measurement_txt(path)
     assert curve.kind == "variation"

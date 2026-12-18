@@ -45,9 +45,6 @@ def _flat_delta(values: np.ndarray) -> DeltaResult:
     return DeltaResult(freqs=GRID, delta_db=np.asarray(values, dtype=float), offset_db=0.0)
 
 
-# Target loading
-
-
 def test_load_target_two_column_normalizes_at_1khz(tmp_path: Path) -> None:
     path = _write(
         tmp_path / "target.txt",
@@ -57,7 +54,6 @@ def test_load_target_two_column_normalizes_at_1khz(tmp_path: Path) -> None:
     freqs, mag_db, warnings = load_target_curve(path)
 
     assert np.allclose(freqs, [20.0, 1000.0, 20000.0])
-    # Every level moves down by the 4 dB that sat at 1 kHz.
     assert np.allclose(mag_db, [5.0, 0.0, -3.0])
     assert warnings == []
 
@@ -95,11 +91,7 @@ def test_load_target_six_column_uses_median(tmp_path: Path) -> None:
 def test_load_target_propagates_parser_warnings(tmp_path: Path) -> None:
     path = _write(
         tmp_path / "mixed.txt",
-        "20\t9.0\n"
-        "100\t7.0\t7.0\t7.0\t7.0\t7.0\n"  # a stray six-column row
-        "1000\t4.0\n"
-        "1000\t4.0\n"  # a repeated frequency
-        "20000\t1.0\n",
+        "20\t9.0\n100\t7.0\t7.0\t7.0\t7.0\t7.0\n1000\t4.0\n1000\t4.0\n20000\t1.0\n",
     )
 
     _freqs, _mag_db, warnings = load_target_curve(path)
@@ -114,7 +106,6 @@ def test_load_target_warns_when_1khz_is_outside_the_file(tmp_path: Path) -> None
     _freqs, mag_db, warnings = load_target_curve(path)
 
     assert any("1 kHz normalization" in warning for warning in warnings)
-    # The nearest end of the file (200 Hz, 0 dB) became the anchor.
     assert mag_db[-1] == pytest.approx(0.0)
 
 
@@ -139,10 +130,8 @@ def test_resample_to_common_interpolates_on_log_f_and_holds_edges() -> None:
 
     resampled = resample_to_common(freqs, values)
 
-    # Linear on log f: the geometric midpoint of 100 and 1000 gets half of 6 dB.
     at_316 = float(np.interp(np.log10(316.227766), np.log10(GRID), resampled))
     assert at_316 == pytest.approx(3.0, abs=0.02)
-    # Edges held, not extrapolated.
     assert resampled[0] == pytest.approx(0.0)
     assert resampled[-1] == pytest.approx(12.0)
 
@@ -178,14 +167,12 @@ def test_delta_offset_mode_1khz_zeroes_the_reference_point() -> None:
 
 def test_delta_offset_mode_mean_200_2k_uses_the_midrange_mean() -> None:
     target = np.zeros_like(GRID)
-    tilt = 6.0 * np.log10(GRID / 1000.0)  # 0 dB at 1 kHz, tilted elsewhere
+    tilt = 6.0 * np.log10(GRID / 1000.0)
 
     anchored = delta_curve(GRID, tilt, GRID, target, offset_mode="1khz")
     midrange = delta_curve(GRID, tilt, GRID, target, offset_mode="mean_200_2k")
 
-    # Anchoring at 1 kHz removes nothing from a curve that is already 0 there.
     assert anchored.offset_db == pytest.approx(0.0, abs=0.01)
-    # The mean of the tilt over 200-2000 Hz sits at their geometric mean.
     expected = 6.0 * np.log10(np.sqrt(200.0 * 2000.0) / 1000.0)
     assert midrange.offset_db == pytest.approx(expected, abs=0.02)
     band = (GRID >= 200.0) & (GRID <= 2000.0)
@@ -198,7 +185,7 @@ def test_delta_rejects_an_unknown_offset_mode() -> None:
 
 
 def test_delta_smoothing_removes_fine_ripple() -> None:
-    ripple = 2.0 * np.sin(2.0 * np.pi * np.log2(GRID) * 8.0)  # 1/8-octave period
+    ripple = 2.0 * np.sin(2.0 * np.pi * np.log2(GRID) * 8.0)
 
     rough = delta_curve(
         GRID, ripple, GRID, np.zeros_like(GRID), smoothing_fraction=None, offset_mode="none"
@@ -208,9 +195,6 @@ def test_delta_smoothing_removes_fine_ripple() -> None:
     )
 
     assert np.max(np.abs(rough.delta_db)) == pytest.approx(2.0, abs=0.05)
-    # A 1/12-octave Gaussian leaves about a fifth of a 1/8-octave ripple.
-    # Only the interior is checked: the kernel pads with the edge value, so
-    # the first and last points keep more of the ripple than the middle does.
     assert np.max(np.abs(smooth.delta_db[100:-100])) < 0.6
     assert np.sqrt(np.mean(np.square(smooth.delta_db))) < 0.3 * np.sqrt(
         np.mean(np.square(rough.delta_db))
@@ -260,7 +244,7 @@ def test_deviation_score_reports_each_band() -> None:
 
 def test_deviation_overall_stops_at_10k_and_matches_its_own_band() -> None:
     delta = np.zeros_like(GRID)
-    delta[GRID > 10000.0] = 20.0  # a wild top octave
+    delta[GRID > 10000.0] = 20.0
 
     score = deviation_score(_flat_delta(delta))
 
@@ -276,7 +260,6 @@ def test_match_percent_falls_as_deviation_grows() -> None:
     assert perfect.match_percent == pytest.approx(100.0)
     assert small.match_percent < perfect.match_percent
     assert large.match_percent < small.match_percent
-    # The heuristic: 10 points per dB of overall RMS deviation.
     assert small.match_percent == pytest.approx(100.0 - 10.0 * small.overall_rms_db, abs=1e-9)
 
 
@@ -309,7 +292,6 @@ def test_format_deviation_summary_has_one_line_per_band() -> None:
 
 def test_eq_recovers_a_known_single_filter() -> None:
     known = PeakingFilter(freq_hz=3000.0, gain_db=5.0, q=2.0)
-    # The measurement sits below the target exactly where the filter boosts.
     delta = _flat_delta(-eq_response_db([known], GRID))
 
     suggestion = suggest_eq(delta)
@@ -496,7 +478,6 @@ def _measure_session_payload() -> dict:
     }
 
 
-#: Power mean of 0 dB and 6 dB.
 _POWER_MEAN_0_AND_6 = 10.0 * np.log10((1.0 + 10.0**0.6) / 2.0)
 
 
@@ -509,7 +490,6 @@ def test_load_reference_from_measure_session(tmp_path: Path) -> None:
     assert layer.name == "DMS Demo"
     assert layer.source_path == path
     assert np.array_equal(layer.freqs, GRID)
-    # The two sweeps are averaged in power, then anchored at 1 kHz.
     assert layer.mag_db[0] == pytest.approx(_POWER_MEAN_0_AND_6, abs=0.02)
     assert float(np.interp(1000.0, layer.freqs, layer.mag_db)) == pytest.approx(0.0, abs=1e-9)
 

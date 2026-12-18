@@ -33,8 +33,6 @@ class DitherFontStatus:
 
 
 def _resolve_heading_family() -> str:
-    # Without an application there is no font database to ask, and nothing
-    # is cached so the first call after startup still resolves.
     if QApplication.instance() is None:
         return HEADING_FAMILY
     return _installed_heading_family()
@@ -84,9 +82,6 @@ def _set_flat_font(widget: QWidget, enabled: bool) -> None:
         base = QFont(widget.font())
         font = dither_heading_font(base)
         if widget.__class__.__name__ == "ModernButton":
-            # ModernButton resolves the heading family in its custom size and
-            # paint paths. Keep the stylesheet family here so Qt gives startup
-            # and runtime theme changes the same native size-hint input.
             font.setFamilies(base.families())
         widget.setFont(font)
     elif isinstance(original, QFont):

@@ -18,7 +18,15 @@ non-obvious line survives without every line having to carry a paragraph.
 | [0010](0010-queue-says-what.md) | The queue says what must happen; the window says how | Measure queue |
 | [0011](0011-release-url-policy.md) | The update feed may only point at this project | Updates |
 | [0012](0012-golden-measurement.md) | The golden measurement is a byte-level contract | Testing |
+| [0013](0013-signal-processing.md) | Signal-processing grids, windows, and extrema are contracts | Processing |
+| [0014](0014-curator-data.md) | Curator data keeps population, parsing, and provenance semantics | Curator |
+| [0015](0015-ui-and-qt.md) | UI ownership, redraw, and interaction decisions | UI |
+| [0016](0016-settings-automation-squiglink.md) | Settings, automation, and Squiglink behavior | Settings, automation, Squiglink |
+| [0017](0017-build-and-packaging.md) | Build and packaging constraints | Build and packaging |
+| [0018](0018-comparison-and-eq.md) | Comparison grids and EQ conventions | Comparison and EQ |
+| [0019](0019-tooling-ci.md) | Tooling, CI, and release contracts | Tooling and CI |
 
-A decision that belongs to one line stays on that line. These records are for
-decisions that shape more than one place, or that a future change would
-otherwise silently reverse.
+Substantive inline decisions have been migrated into these records. Tooling
+directives such as shebangs, `noqa`, `pragma`, and type-ignore comments remain
+with the code they instruct. New records should cover decisions that shape more
+than one place, or that a future change would otherwise silently reverse.

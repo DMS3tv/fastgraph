@@ -20,7 +20,6 @@ def build_window(
 ) -> QMainWindow:
     if present:
         return PresentWindow(settings, theme_controller)
-    # Launch directly into main UI; metadata can be edited from a top-level button.
     session = SessionData(
         rig="Unknown Rig",
         brand="Unknown",

@@ -266,7 +266,6 @@ class GraphStage(QWidget):
         return self._graph_frame
 
     def set_brand_mode(self, enabled: bool) -> None:
-        # Present mode keeps the live plot; brand colours still apply to it.
         self._brand_mode = bool(enabled) and not self._present
         self._graph_frame.setVisible(not self._brand_mode)
         self._poster_preview.setVisible(self._brand_mode)
@@ -794,7 +793,6 @@ class CuratorWidget(QWidget):
         self._layer_list = QListWidget()
         self._layer_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         if self._present:
-            # The presenter panel is tall; keep several layer rows in view.
             self._layer_list.setMinimumHeight(240)
         self._layer_list.currentItemChanged.connect(self._on_layer_selected)
         self._layer_list.itemSelectionChanged.connect(self._sync_combine_button)
@@ -1366,7 +1364,6 @@ class CuratorWidget(QWidget):
 
     def _redraw(self) -> None:
         if self._refresh_stale_flags():
-            # A source layer changed: rebuild the rows so the badge appears.
             self._sync_ui()
         self._graph.redraw(self._state)
         self._graph_stage.refresh_preview()
@@ -1755,8 +1752,6 @@ class CuratorWidget(QWidget):
         if enabling and (self._state.bounds.upper is None or self._state.bounds.lower is None):
             self._load_default_bounds()
         if enabling and (self._state.bounds.upper is None or self._state.bounds.lower is None):
-            # Nothing to draw: refuse to latch instead of showing an ON toggle
-            # over an empty graph.
             self._state.bounds.enabled = False
             self._sync_bounds_controls()
             message = (
@@ -1887,12 +1882,8 @@ class CuratorWidget(QWidget):
 
     def _choose_export_path(self) -> None:
         self._on_export_text_changed()
-        # The name carries the canvas the file will actually have; under brand
-        # mode that is the brand's own poster size, not a fixed word.
         width, height = self._export_request()[0]
         default_name = f"curator_export_{width}x{height}.png"
-        # A bare file name lets the native dialog open wherever it likes (the
-        # root folder on macOS); start where the last export went, else home.
         start_dir = getattr(self, "_last_export_dir", None) or Path.home()
         path, _ = QFileDialog.getSaveFileName(
             self,

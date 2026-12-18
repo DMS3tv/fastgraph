@@ -8,10 +8,7 @@ import numpy as np
 from dms.curator.metadata import canonicalize_metadata
 from dms.curator.models import CurveData, PreferenceBounds
 
-# A token is a decimal-comma number when the comma separates two digit runs.
 _DECIMAL_COMMA = re.compile(r"^[-+]?\d+,\d+([eE][-+]?\d+)?$")
-# Tokens are split on tab / semicolon / whitespace first so the comma can still
-# be tested as a decimal separator; commas only become delimiters afterwards.
 _FIELD_SPLIT = re.compile(r"[\s;]+")
 _FIELD_SPLIT_WITH_COMMA = re.compile(r"[\s;,]+")
 _UTF16_BOMS = (b"\xff\xfe", b"\xfe\xff")
@@ -33,8 +30,6 @@ def parse_measurement_txt(path: str | Path) -> CurveData:
 
     declared_variation = "variation" in metadata.get("Export Type", "").lower()
     if wide and not declared_variation and not _looks_like_percentiles(kept):
-        # Six or more columns that are not ordered percentiles: a REW
-        # distortion export, for example. Read it as a plain response.
         wide = False
         warnings.append(
             f"{file_path.name}: extra columns are not a variation band; "
@@ -112,11 +107,7 @@ def _read_measurement_text(path: Path) -> str:
 
 def _split_numeric_fields(line: str) -> list[str]:
     """Split one data line, treating ``,`` as a decimal point when it is one."""
-    # A decimal-comma locale with a comma delimiter writes
-    # "20,5, 103,4": drop the delimiter left hanging on each token.
     parts = [part.rstrip(",;") for part in _FIELD_SPLIT.split(line) if part.rstrip(",;")]
-    # A single "100,0" is ambiguous; only read it as a decimal comma when the
-    # line still yields at least two columns that way.
     if len(parts) >= 2 and all(_DECIMAL_COMMA.match(part) for part in parts):
         return [part.replace(",", ".") for part in parts]
     return [part for part in _FIELD_SPLIT_WITH_COMMA.split(line) if part]

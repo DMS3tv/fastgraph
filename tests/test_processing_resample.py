@@ -22,7 +22,6 @@ def test_band_average_matches_interpolation_for_smooth_curve() -> None:
     _, averaged = resample_log_band_average(freqs, mag_db, normalize_ref=False)
     _, sampled = _interpolated(freqs, mag_db, normalize_ref=False)
 
-    # A cell is ~1.2 % wide, so a smooth curve cannot move inside it.
     assert np.max(np.abs(averaged - sampled)) < 0.05
 
 
@@ -38,9 +37,7 @@ def test_band_average_suppresses_single_noisy_bin() -> None:
     _, averaged = resample_log_band_average(freqs, mag_db, normalize_ref=False)
     _, sampled = _interpolated(freqs, mag_db, normalize_ref=False)
 
-    # Point sampling lands on the bad bin and reports it at full height.
     assert np.max(sampled) > 30.0
-    # Sharing its power with the rest of the cell buries it.
     assert np.max(averaged) < 25.0
     assert np.max(np.abs(np.delete(averaged, np.argmax(averaged)))) < 1e-9
 
@@ -52,8 +49,6 @@ def test_band_average_falls_back_when_cell_has_one_bin() -> None:
     target_avg, averaged = downsample_to_log_points(freqs, mag_db, normalize_ref=False)
     target_int, sampled = _interpolated(freqs, mag_db, normalize_ref=False)
 
-    # Every cell of a three-point curve is too sparse to average, so the
-    # historical interpolation is used verbatim.
     np.testing.assert_array_equal(target_avg, target_int)
     np.testing.assert_array_equal(averaged, sampled)
 
@@ -75,7 +70,6 @@ def test_grid_keeps_600_points_and_exact_1khz() -> None:
 
 
 def test_band_average_is_power_mean_not_db_mean() -> None:
-    # Two bins land in the middle cell: one at 0 dB and one at 20 dB.
     freqs = np.array([100.0, 500.0, 2000.0, 10000.0])
     mag_db = np.array([0.0, 0.0, 20.0, 0.0])
 
@@ -87,7 +81,6 @@ def test_band_average_is_power_mean_not_db_mean() -> None:
     power_mean = 10.0 * np.log10((10**0.0 + 10**2.0) / 2.0)
     assert power_mean == pytest.approx(17.0329, abs=1e-3)
     assert out[1] == pytest.approx(power_mean, abs=1e-9)
-    # The arithmetic mean of the dB values would have said 10 dB.
     assert abs(out[1] - 10.0) > 5.0
 
 

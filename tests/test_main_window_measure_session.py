@@ -175,6 +175,39 @@ def test_save_as_asks_before_replacing_another_file(
     assert existing.read_text(encoding="utf-8") == "{}"
 
 
+def test_save_as_asks_before_replacing_current_file_after_extension(
+    tmp_path, monkeypatch, make_main_window
+) -> None:
+    """The dialog accepted ``demo``; the final path is the session's own file."""
+    window = make_main_window()
+    window.measure.kept_curves.append(ramp_curve())
+    window.measure.kept_sweep_meta.append({})
+
+    existing = tmp_path / "demo.fastgraph-measure.json"
+    existing.write_text("original", encoding="utf-8")
+    window.measure_io.session_path = existing
+    _save_to(monkeypatch, tmp_path / "demo")
+    prompts: list[str] = []
+
+    def decline(_parent, _title, text, *args, **kwargs):
+        prompts.append(text)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(measure_io_module.QMessageBox, "question", decline)
+
+    assert window.measure_io.save_session(save_as=True) is False
+    assert prompts and "Replace demo.fastgraph-measure.json?" in prompts[0]
+    assert existing.read_text(encoding="utf-8") == "original"
+
+    monkeypatch.setattr(
+        measure_io_module.QMessageBox,
+        "question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    assert window.measure_io.save_session(save_as=True) is True
+    assert existing.read_text(encoding="utf-8") != "original"
+
+
 def test_close_prompt_offers_save_only_while_dirty(tmp_path, monkeypatch, make_main_window) -> None:
     from conftest import REAL_CONFIRM_MEASURE_CLOSE
 

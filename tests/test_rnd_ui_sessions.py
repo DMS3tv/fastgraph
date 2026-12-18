@@ -412,6 +412,43 @@ def test_rnd_save_as_over_another_session_asks_first(
     assert "measurements" in existing.read_text(encoding="utf-8")
 
 
+def test_rnd_save_as_asks_before_replacing_current_file_after_extension(
+    monkeypatch,
+    make_main_window,
+    tmp_path,
+) -> None:
+    """The dialog accepted ``demo``; the final path is the session's own file."""
+    window = make_main_window()
+    window._rnd_widget.add_measurement(rnd_measurement())
+    existing = tmp_path / "demo.fastgraph-rnd.json"
+    existing.write_text("original", encoding="utf-8")
+    window._rnd_widget.session.source_path = str(existing)
+    monkeypatch.setattr(
+        rnd_bridge_module.QFileDialog,
+        "getSaveFileName",
+        lambda *args, **kwargs: (str(tmp_path / "demo"), ""),
+    )
+    prompts: list[str] = []
+
+    def decline(_parent, _title, text, *args, **kwargs):
+        prompts.append(text)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(rnd_bridge_module.QMessageBox, "question", decline)
+
+    assert window.rnd.save_session() is False
+    assert prompts and "Replace demo.fastgraph-rnd.json?" in prompts[0]
+    assert existing.read_text(encoding="utf-8") == "original"
+
+    monkeypatch.setattr(
+        rnd_bridge_module.QMessageBox,
+        "question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    assert window.rnd.save_session() is True
+    assert "measurements" in existing.read_text(encoding="utf-8")
+
+
 def test_rnd_status_line_reports_a_degraded_recovery_rotation(make_main_window) -> None:
     """C5: the newest snapshot still saves; the status line says it is degraded."""
     window = make_main_window()

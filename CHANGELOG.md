@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Save confirms the file it will really write.** Measure and R&D session
+  saves widen the typed name with the canonical extension after the dialog
+  accepts it, so the replace confirmation now checks the final path and asks
+  before overwriting it — including when that file is the session's own.
+
 - **Curator export at 4K, with export scaling.** The View section's **Export
   size** picks HD, 1080p, 1440p or 4K. The poster is laid out once at
   1920x1080 and scaled onto the canvas, so a larger PNG is the same graph with

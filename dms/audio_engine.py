@@ -40,18 +40,50 @@ def is_windows_audio_host() -> bool:
 
 
 def refresh_audio_backend() -> bool:
-    """Force PortAudio to rebuild device/session state when supported."""
+    """Force PortAudio to rebuild its device list by reinitializing it.
+
+    sounddevice has no public API for this, so the refresh relies on the
+    module-private ``_terminate()``/``_initialize()`` pair, which is the
+    only way to make PortAudio rescan devices. The error contract is:
+
+    - ``True``: the reinitialization completed.
+    - ``False``: the refresh was skipped because this sounddevice build no
+      longer exposes the private functions, or PortAudio itself reported an
+      error (``sounddevice.PortAudioError``). Either case logs a warning.
+    - Any other exception is a bug in this code or in sounddevice, not an
+      expected audio failure; it propagates instead of being hidden by a
+      broad handler (issue #23).
+    """
+    terminate = getattr(sd, "_terminate", None)
+    initialize = getattr(sd, "_initialize", None)
+    if not callable(terminate) or not callable(initialize):
+        logger.warning(
+            "Audio backend refresh unavailable: sounddevice %s has no "
+            "_terminate()/_initialize() pair",
+            getattr(sd, "__version__", "unknown"),
+        )
+        return False
     try:
-        terminate = getattr(sd, "_terminate", None)
-        initialize = getattr(sd, "_initialize", None)
-        if not callable(terminate) or not callable(initialize):
-            return False
         terminate()
         initialize()
-        return True
-    except Exception:
-        logger.warning("Audio backend refresh failed", exc_info=True)
+    except sd.PortAudioError as exc:
+        logger.warning(
+            "Audio backend refresh failed: PortAudio error %s (sounddevice %s, PortAudio %s)",
+            exc,
+            getattr(sd, "__version__", "unknown"),
+            _portaudio_version(),
+        )
         return False
+    return True
+
+
+def _portaudio_version() -> str:
+    """Best-effort diagnostic string; must never break the refresh itself."""
+    try:
+        version, text = sd.get_portaudio_version()
+        return f"{version} ({text})"
+    except Exception:  # diagnostics only; the refresh result stands alone
+        return "unknown"
 
 
 def _hostapi_names() -> dict[int, str]:

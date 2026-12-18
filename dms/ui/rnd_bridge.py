@@ -21,7 +21,6 @@ from dms.audio_engine import SweepWorker
 from dms.curator.metadata import shared_metadata
 from dms.curator.models import CurveData
 from dms.export import export_curve, export_variation
-from dms.file_io import ensure_extension, same_session_file
 from dms.hrtf import HRTFCurve
 from dms.measure_queue import MAX_SWEEP_ATTEMPTS, QueueState
 from dms.measurement_alignment import is_retryable_timing_failure
@@ -40,6 +39,7 @@ from dms.rnd.persistence import session_snapshot as rnd_persistence_snapshot
 from dms.session import SessionData
 from dms.settings_manager import config_dir
 from dms.ui.measure_dialogs import RnDRecoveryDialog, RnDReviewDialog
+from dms.ui.session_save import resolve_session_save_path
 from dms.version import __version__
 
 logger = logging.getLogger(__name__)
@@ -1009,19 +1009,14 @@ class RndBridge(QObject):
         )
         if not path_str:
             return False
-        path = ensure_extension(Path(path_str), RND_SESSION_EXTENSION)
-        if path.exists() and not same_session_file(
-            getattr(self._widget.session, "source_path", ""), path
-        ):
-            choice = QMessageBox.question(
-                self._window,
-                "Replace R&D Session?",
-                f"Replace {path.name}?\n\n{path.parent}",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if choice != QMessageBox.StandardButton.Yes:
-                return False
+        path = resolve_session_save_path(
+            self._window,
+            path_str,
+            RND_SESSION_EXTENSION,
+            title="Replace R&D Session?",
+        )
+        if path is None:
+            return False
         self._widget.session.saved_app_version = __version__
         try:
             save_rnd_session(

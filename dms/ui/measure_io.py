@@ -25,7 +25,6 @@ from dms.export import (
     export_curve,
     export_variation,
 )
-from dms.file_io import ensure_extension, same_session_file
 from dms.measure_persistence import (
     MEASURE_SESSION_EXTENSION,
     MeasureSessionLoadError,
@@ -38,6 +37,7 @@ from dms.processing import DEFAULT_SMOOTHING, smooth_fractional_octave
 from dms.recovery import RecoveryCandidate, measure_recovery_manager
 from dms.settings_manager import config_dir
 from dms.ui.measure_dialogs import MeasureRecoveryDialog
+from dms.ui.session_save import resolve_session_save_path
 
 logger = logging.getLogger(__name__)
 
@@ -175,17 +175,14 @@ class MeasureIO(QObject):
             )
             if not path_str:
                 return False
-            path = ensure_extension(Path(path_str), MEASURE_SESSION_EXTENSION)
-            if path.exists() and not same_session_file(self.session_path, path):
-                choice = QMessageBox.question(
-                    window,
-                    "Replace Measure Session?",
-                    f"Replace {path.name}?\n\n{path.parent}",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if choice != QMessageBox.StandardButton.Yes:
-                    return False
+            path = resolve_session_save_path(
+                window,
+                path_str,
+                MEASURE_SESSION_EXTENSION,
+                title="Replace Measure Session?",
+            )
+            if path is None:
+                return False
         try:
             written = save_measure_session(self.current_session(), path)
         except Exception as exc:

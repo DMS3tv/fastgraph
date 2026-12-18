@@ -58,8 +58,6 @@ class DeviceController(QObject):
         super().__init__(window)
         self._window = window
         self._settings = settings
-        #: Set when a device change arrived while the devices were in use; the
-        #: refresh happens as soon as the window returns to idle.
         self.dirty = False
         self.last_level_dbfs = -120.0
         self._displayed_level_dbfs = -60.0
@@ -84,8 +82,6 @@ class DeviceController(QObject):
         self._meter_ui_timer.timeout.connect(self._refresh_level_meter_display)
         self._meter_ui_timer.start(_METER_UPDATE_MS)
 
-        # Device enumeration is four PortAudio calls; it runs on the poller's
-        # own thread and only reports back when the device set changed.
         self.device_poller = DevicePoller(parent=self._window)
         self.device_poller.devices_changed.connect(self.check_devices)
         self.sync_device_poller()
@@ -446,8 +442,6 @@ class DeviceController(QObject):
         } or selected_in not in {idx for idx, _name, _hostapi in current_in}
 
         if selected_vanished and window.measure.queue.state != QueueState.IDLE:
-            # Whether a sweep is running, a pair is between channels, or a
-            # review is open: the device is gone, so the queue is over.
             window.measure.abort_active_sweep()
             window.measure.close_pass_fail_dialog()
             window.measure.queue.reset()
@@ -459,8 +453,6 @@ class DeviceController(QObject):
         if window.measure.queue.allows_device_reselect() and not window.rnd.sweep_active:
             self.refresh_devices()
         else:
-            # Never re-select devices under a running queue or an open review;
-            # the refresh happens as soon as the window returns to idle.
             self.dirty = True
 
     def on_output_device_changed(self) -> None:

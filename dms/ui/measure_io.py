@@ -51,13 +51,9 @@ class MeasureIO(QObject):
         super().__init__(window)
         self._window = window
         self._settings = settings
-        # Measure session file the workspace currently belongs to, and whether
-        # it holds changes that file does not.
         self.session_path: Path | None = None
         self.dirty = False
         self._restored_measure_candidate: RecoveryCandidate | None = None
-        # The manager appends its own ``measure/`` segment, so both workspaces
-        # share one recovery root without colliding.
         self._measure_recovery = measure_recovery_manager(
             config_dir() / "recovery",
             parent=window,
@@ -154,9 +150,6 @@ class MeasureIO(QObject):
             return
         if not self._confirm_discard_measure_session():
             return
-        # The save-or-discard prompt above already covered the question
-        # ``clear_all`` would ask, so the discard runs unprompted here; with
-        # nothing kept there is nothing to discard at all.
         if window.measure.has_kept_measurements():
             window.measure.discard_all_measurements()
         window.measure.kept_sweep_meta.clear()
@@ -183,9 +176,6 @@ class MeasureIO(QObject):
             if not path_str:
                 return False
             path = ensure_extension(Path(path_str), MEASURE_SESSION_EXTENSION)
-            # The dialog checked the name the user typed; the canonical
-            # extension is added afterwards, so "demo" can still land on an
-            # existing "demo.fastgraph-measure.json" without a warning.
             if path.exists() and not same_session_file(self.session_path, path):
                 choice = QMessageBox.question(
                     window,
@@ -433,8 +423,6 @@ class MeasureIO(QObject):
                 if dialog.action == MeasureRecoveryDialog.RESTORE and getattr(
                     candidate, "unsupported", False
                 ):
-                    # Intact, but written by a newer build. It is left in place
-                    # rather than quarantined so an update can read it.
                     QMessageBox.warning(
                         window,
                         "Newer Measure Session",
@@ -459,8 +447,6 @@ class MeasureIO(QObject):
         except Exception as exc:
             self._on_measure_recovery_failed(str(exc))
         finally:
-            # Scheduling starts only once the prompt has been answered, so a
-            # snapshot can never overwrite what the user is being offered.
             self._measure_recovery.enable()
             if self.dirty:
                 self.mark_dirty()
@@ -527,8 +513,6 @@ class MeasureIO(QObject):
 
     def export_average(self, requested_path: str | None = None) -> None:
         window = self._window
-        # Export what is displayed: the same smoothed curve the bottom
-        # viewport draws, with the smoothing recorded in the header.
         curve = window.measure.bottom_curve_for_display()
         if curve is None:
             QMessageBox.information(window, "Nothing to Export", "No averaged curve available yet.")
@@ -804,7 +788,6 @@ class MeasureIO(QObject):
                 dir=directory,
             ) as temp_name:
                 temp_dir = Path(temp_name)
-                # Same smoothed curves and header as Export Average.
                 raw_freqs, raw_mag = smooth_fractional_octave(
                     *raw_average, fraction=DEFAULT_SMOOTHING
                 )

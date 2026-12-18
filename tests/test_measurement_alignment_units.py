@@ -83,8 +83,6 @@ def test_fallback_acceptance_rejects_low_snr() -> None:
 def test_fallback_acceptance_requires_start_evidence() -> None:
     weak_start = _start_result(start_confidence=0.5, start_marker_confidence=0.0)
     assert _fallback_acceptance_ok(weak_start, sweep_rms=0.05, snr_db=30.0) is False
-    # A marker lock alone does not clear the sweep-confidence gate; it needs
-    # a real correlation start (>= 3.0) plus the lock as evidence.
     locked = _start_result(
         start_confidence=3.0, start_marker_confidence=0.0, marker_locked_candidate=1000
     )

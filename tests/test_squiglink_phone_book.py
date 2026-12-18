@@ -180,9 +180,6 @@ def test_upload_export_sftp_targets_data_directory(monkeypatch, tmp_path, caplog
     assert transport.auth_calls == [("u", "p")]
 
 
-# --- Host-key trust on first use -------------------------------------------
-
-
 FAKE_KEY_BYTES = b"ssh-ed25519 fake key bytes"
 FAKE_FINGERPRINT = "sha256:" + base64.b64encode(
     hashlib.sha256(FAKE_KEY_BYTES).digest()
@@ -357,7 +354,6 @@ def test_changed_host_key_raises_before_authentication(monkeypatch, tmp_path, ca
     assert excinfo.value.expected == FAKE_FINGERPRINT
     assert excinfo.value.actual != FAKE_FINGERPRINT
     assert "host_key_mismatch" in stages
-    # The confirmation callback must not be consulted for a pinned host.
     assert "host_key_verified" not in stages
 
 

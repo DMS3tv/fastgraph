@@ -108,8 +108,6 @@ class RnDPhoto:
     caption: str = ""
     timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     file_name: str = ""
-    # Runtime-only location in Fastgraph's staging directory. It is intentionally
-    # not written to session JSON so sessions stay portable.
     runtime_path: str = ""
 
     def __post_init__(self) -> None:
@@ -205,9 +203,6 @@ class RnDSession:
     delta_mode_enabled: bool = False
     schema_version: int = SCHEMA_VERSION
     saved_app_version: str = ""
-    # Runtime-only: the file this session was loaded from or last saved to. It
-    # is deliberately not serialized so a session file stays portable, and it
-    # is what lets a Save As avoid deleting the destination's attachments.
     source_path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -240,8 +235,6 @@ class RnDSession:
                 f"Unsupported R&D session schema version: {version}. "
                 "This session was saved by a newer Fastgraph."
             )
-        # Older files are read with this version's defaults for anything they
-        # do not carry, and are upgraded in memory so a re-save is current.
         session = cls(
             schema_version=SCHEMA_VERSION,
             saved_app_version=str(data.get("saved_app_version") or ""),

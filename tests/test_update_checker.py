@@ -37,9 +37,6 @@ def _feed(monkeypatch, payload, seen: list | None = None):
 GOOD_URL = RELEASE_URL_PREFIX + "fastgraph/releases/tag/v0.5.0"
 
 
-# --- URL policy ------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "url",
     [
@@ -80,9 +77,6 @@ def test_project_release_url_is_accepted() -> None:
     assert is_allowed_release_url(GOOD_URL) is True
 
 
-# --- feed parsing ----------------------------------------------------------
-
-
 def test_parse_update_feed_rejects_a_non_https_feed_without_fetching(monkeypatch) -> None:
     fetched: list = []
     _feed(monkeypatch, {"version": "9.9.9", "url": GOOD_URL}, seen=fetched)
@@ -111,29 +105,23 @@ def test_parse_update_feed_rejects_a_non_object_payload(monkeypatch) -> None:
         parse_update_feed("https://example.com/feed.json")
 
 
-# --- version comparison ----------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "current, remote, newer",
     [
-        ("0.4.2", "0.4.10", True),  # the old digit-tuple compare got this right
+        ("0.4.2", "0.4.10", True),
         ("0.4.2", "0.10.0", True),
         ("0.9.0", "0.10.0", True),
         ("0.4.2", "0.4.2", False),
         ("0.4.2", "0.4.1", False),
         ("0.4.2", "v0.4.3", True),
         ("v0.4.2", "0.4.2", False),
-        ("0.5.0", "0.5.0rc1", False),  # a pre-release is not newer than the release
+        ("0.5.0", "0.5.0rc1", False),
         ("0.5.0rc1", "0.5.0", True),
         ("0.4.2", "not a version", False),
     ],
 )
 def test_version_comparison(current: str, remote: str, newer: bool) -> None:
     assert is_remote_newer(current, remote) is newer
-
-
-# --- worker ----------------------------------------------------------------
 
 
 def test_worker_reports_an_available_update(qapp, monkeypatch) -> None:

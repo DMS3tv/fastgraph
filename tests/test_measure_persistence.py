@@ -23,7 +23,6 @@ from dms.measure_session import (
     UnsupportedMeasureSessionVersion,
 )
 
-# Every persisted field set, so round trips cover all of them.
 _PERSISTED = {
     "two_channel": True,
     "level_mode": "dbspl",
@@ -150,7 +149,6 @@ def test_a_newer_session_is_reported_as_unsupported_not_corrupt(tmp_path: Path) 
     with pytest.raises(UnsupportedMeasureSessionVersion):
         load_measure_session(path)
 
-    # Intact, so it must still be there afterwards.
     assert path.is_file()
     assert not list(tmp_path.glob("*.corrupt-*"))
 

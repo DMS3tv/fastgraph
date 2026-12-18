@@ -57,7 +57,6 @@ class RndBridge(QObject):
         self._settings = settings
         self.review_dialog: RnDReviewDialog | None = None
         self.sweep_active = False
-        # Whether the R&D session holds changes no saved file has.
         self.dirty = False
         self._restored_recovery_candidate: RecoveryCandidate | None = None
         self._recovery = rnd_recovery_manager(
@@ -67,8 +66,6 @@ class RndBridge(QObject):
         )
         self._recovery.save_succeeded.connect(self._on_rnd_recovery_saved)
         self._recovery.save_failed.connect(self._on_rnd_recovery_failed)
-        # MainWindow builds the tab before the bridge, so the one hop to the
-        # tab's private attribute happens here, once, at construction.
         rnd = window._rnd_widget
         self._widget: RnDWidget = rnd
         rnd.state_changed.connect(self._on_rnd_state_changed)
@@ -486,8 +483,6 @@ class RndBridge(QObject):
         channel_label = self._window.measure.active_measure_label()
         channel_part = f" {channel_label}" if channel_label else ""
         name = f"{identity}{channel_part} {comp_label} {kind_label}"
-        # Make Curator visible before its reveal animation starts. Some Qt
-        # platforms defer animation paints for hidden tab pages.
         self._window._tabs.setCurrentWidget(self._window._curator_widget)
         layer = self._window._curator_widget.add_curve(
             curve,
@@ -936,8 +931,6 @@ class RndBridge(QObject):
                 if dialog.action == RnDRecoveryDialog.RESTORE and getattr(
                     candidate, "unsupported", False
                 ):
-                    # Intact, but written by a newer build. It is left in place
-                    # rather than quarantined so a Fastgraph update can read it.
                     QMessageBox.warning(
                         self._window,
                         "Newer R&D Session",
@@ -992,9 +985,6 @@ class RndBridge(QObject):
         self._recovery.schedule()
 
     def _on_rnd_recovery_saved(self) -> None:
-        # The newest snapshot is safe either way; "degraded" means only the
-        # previous generation could not be kept, and it clears itself once a
-        # rotation succeeds.
         self._widget.set_recovery_warning(
             "R&D recovery degraded" if getattr(self._recovery, "rotation_degraded", False) else ""
         )
@@ -1020,9 +1010,6 @@ class RndBridge(QObject):
         if not path_str:
             return False
         path = ensure_extension(Path(path_str), RND_SESSION_EXTENSION)
-        # The file dialog checked the name the user typed; the canonical
-        # extension is added afterwards, so "prototype" can still land on an
-        # existing "prototype.fastgraph-rnd.json" without a warning.
         if path.exists() and not same_session_file(
             getattr(self._widget.session, "source_path", ""), path
         ):

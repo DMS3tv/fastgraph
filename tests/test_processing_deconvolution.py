@@ -78,8 +78,6 @@ def _spectral_division(
 def _plotted_curve(recording: np.ndarray, sweep: np.ndarray, response=compute_frequency_response):
     """The 600-point normalized curve the application would plot."""
     freqs, mag_db = response(recording, sweep, FS, F_LOW, F_HIGH)
-    # A fixed grid so the windowed and legacy paths — whose first FFT bin
-    # inside the band differs — land on exactly the same frequencies.
     return resample_log_band_average(
         freqs,
         normalize_at_1khz(freqs, mag_db),
@@ -121,7 +119,6 @@ def test_deconvolved_ir_peak_is_near_zero_delay() -> None:
     sweep = _sweep()
     deconv = deconvolve_sweep(_record(sweep), sweep, FS)
 
-    # Circular: the peak sits at index 0/1, or a sample or two before it.
     signed = deconv.peak_index
     if signed > deconv.nfft // 2:
         signed -= deconv.nfft
@@ -140,7 +137,6 @@ def test_harmonic_time_offsets_match_farina_formula() -> None:
     assert offsets[1] == 0.0
     for order in (2, 3, 4, 5):
         assert offsets[order] == pytest.approx(DURATION * np.log(order) / ratio, rel=1e-12)
-    # 2 s over three decades puts H2 about 200 ms before the linear response.
     assert offsets[2] == pytest.approx(0.2007, abs=1e-4)
     assert offsets[2] < offsets[3] < offsets[4] < offsets[5]
 
@@ -156,13 +152,11 @@ def test_window_uses_post_sweep_tail_when_available() -> None:
     short_window = window_impulse_response(short_tail)
     long_window = window_impulse_response(long_tail)
 
-    # The 20 ms tail is the binding constraint; the 500 ms one is not.
     assert short_window.size == n_pre + int(round(0.020 * FS)) + 1
     assert long_window.size > short_window.size
 
     no_tail = deconvolve_sweep(_record(sweep, tail_s=0.0), sweep, FS)
     assert no_tail.available_tail_ms == 0.0
-    # Degenerate gracefully: the whole response, exactly as before windowing.
     assert window_impulse_response(no_tail).size == no_tail.nfft
 
 
@@ -175,8 +169,6 @@ def test_window_post_length_capped_below_second_harmonic_delay() -> None:
     delta_t2 = harmonic_time_offsets((2,), duration_s=DURATION, f_low=F_LOW, f_high=F_HIGH)[2]
     expected_post = int(round(0.45 * delta_t2 * FS))
     assert window.size == int(round(0.005 * FS)) + expected_post + 1
-    # 1000 ms of tail was available and 300 ms is the hard ceiling, so the
-    # harmonic delay must be what actually limited the window.
     assert expected_post / FS * 1000.0 < 300.0
     assert expected_post < int(round(delta_t2 * FS))
 
@@ -191,11 +183,8 @@ def test_harmonic_responses_recovers_known_h2_h3_levels() -> None:
     )
 
     band = (analysis.freqs >= 100.0) & (analysis.freqs <= 5000.0)
-    # a2/2 and a3/4 against a fundamental lifted to 1 + 3*a3/4 by x**3.
     assert np.allclose(analysis.orders[2][band], -32.17, atol=0.2)
     assert np.allclose(analysis.orders[3][band], -46.15, atol=0.2)
-    # No fourth or fifth order was generated.
-    # (Orders whose harmonic leaves the band are NaN, hence nanmax.)
     assert np.nanmax(analysis.orders[4][band]) < -80.0
     assert np.nanmax(analysis.orders[5][band]) < -80.0
 
@@ -203,7 +192,6 @@ def test_harmonic_responses_recovers_known_h2_h3_levels() -> None:
     assert np.allclose(analysis.thd_db[band], 20 * np.log10(expected_thd), atol=0.2)
     assert np.allclose(analysis.thd_percent[band], 100 * expected_thd, atol=0.05)
 
-    # Harmonics that would land above the top of the band are not reported.
     assert np.all(np.isnan(analysis.orders[2][analysis.freqs > 10000.0]))
     assert np.all(np.isfinite(analysis.orders[2][analysis.freqs < 9000.0]))
     assert analysis.freqs.size == analysis.linear_db.size == 600
@@ -219,15 +207,11 @@ def test_windowing_rejects_harmonic_energy() -> None:
     freqs, clean_db = _plotted_curve(clean, sweep)
     _, distorted_db = _plotted_curve(distorted, sweep)
 
-    # Above 15 kHz the second harmonic of the excitation folds back around
-    # Nyquist, which is a property of the test signal rather than of the
-    # window, so the comparison stops there.
     band = (freqs >= 20.0) & (freqs <= 15000.0)
     assert np.max(np.abs(distorted_db[band] - clean_db[band])) < 0.1
 
     _, clean_raw = _plotted_curve(clean, sweep, response=_spectral_division)
     _, distorted_raw = _plotted_curve(distorted, sweep, response=_spectral_division)
-    # Without the window the same distortion visibly bends the curve.
     assert np.max(np.abs(distorted_raw[band] - clean_raw[band])) > 0.2
 
 
@@ -250,7 +234,7 @@ def test_deconvolution_handles_recording_shorter_than_sweep() -> None:
     try:
         freqs, mag_db = compute_frequency_response(truncated, sweep, FS, F_LOW, F_HIGH)
     except ValueError:
-        return  # A clean refusal is an acceptable answer.
+        return
 
     assert freqs.size == mag_db.size > 0
     assert np.all(np.isfinite(mag_db))

@@ -98,7 +98,6 @@ def _real_confirm_measure_close():
     return MeasureIO.__dict__["confirm_close"]
 
 
-#: The unpatched close-time discard prompt, for the one test that exercises it.
 REAL_CONFIRM_MEASURE_CLOSE = _real_confirm_measure_close()
 
 
@@ -206,8 +205,6 @@ def make_main_window(qapp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
             controller,
         )
         if confirm_rnd_close:
-            # Both close-time prompts are modal dialogs; in a headless test
-            # they would block forever.
             window.rnd.confirm_close = lambda: True
             window.measure_io.confirm_close = lambda: True
         created.append(window)
@@ -215,10 +212,6 @@ def make_main_window(qapp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     yield _make
 
-    # Release the Python reference instead of calling deleteLater(): the window
-    # owns parentless top-level widgets and menus only through its __dict__,
-    # and deleting the C++ object first strands about 180 of them per window.
-    # Dropping the last reference lets sip destroy the whole tree together.
     while created:
         window = created.pop()
         with contextlib.suppress(Exception):

@@ -347,7 +347,6 @@ def test_out_of_band_points_are_dropped_instead_of_clamped() -> None:
     xs = [path.elementAt(index).x for index in range(path.elementCount())]
     assert xs[0] == pytest.approx(rect.left())
     assert xs[-1] == pytest.approx(rect.right())
-    # The clamped version drew a vertical spike from the 5 Hz point at x = left.
     ys = [path.elementAt(index).y for index in range(path.elementCount())]
     assert all(rect.top() <= y <= rect.bottom() for y in ys)
 
@@ -388,8 +387,6 @@ def test_out_of_band_points_do_not_spike_the_exported_png(qapp, tmp_path: Path) 
     right = int(round(plot_rect.right())) - 1
     assert trace_pixels(left) > 0
     assert trace_pixels(right) > 0
-    # Clamping the 5 Hz and 40 kHz points onto the edges drew a tall vertical
-    # spike there; only the pen width should be lit now.
     assert trace_pixels(left) <= 6
     assert trace_pixels(right) <= 6
 
@@ -409,7 +406,6 @@ def test_poster_honours_the_25db_per_decade_lock(qapp, tmp_path: Path) -> None:
     locked_rect = _poster_plot_rect(locked, (800, 600))
     free_rect = _poster_plot_rect(free, (800, 600))
     assert locked_rect.height() < free_rect.height()
-    # 25 dB must span exactly one decade of width.
     db_per_pixel = (locked.y_max - locked.y_min) / locked_rect.height()
     decades_per_pixel = 3.0 / locked_rect.width()
     assert db_per_pixel / decades_per_pixel == pytest.approx(25.0, rel=1e-6)
@@ -566,7 +562,6 @@ class _GeometryRecorder:
         pass
 
     def drawText(self, *_args) -> None:
-        # drawText(rect, text) and drawText(rect, flags, text) both appear.
         self.text_boxes.append(QRectF(_args[0]))
         self.text.append(_args[2] if len(_args) == 3 else _args[1])
 
@@ -591,7 +586,6 @@ def test_export_canvas_scale_follows_the_width() -> None:
 
 def test_reference_size_maps_a_4k_canvas_onto_the_reference_poster() -> None:
     assert reference_size((3840, 2160)) == (pytest.approx(1920.0), pytest.approx(1080.0))
-    # A canvas that is not 16:9 fills itself in reference units instead.
     assert reference_size((1920, 540)) == (pytest.approx(1920.0), pytest.approx(540.0))
 
 
@@ -614,14 +608,12 @@ def test_4k_export_is_the_reference_poster_with_twice_the_pixels(qapp, tmp_path:
     assert QImage(str(plain_path)).height() == 1080
     assert QImage(str(four_k_path)).width() == 3840
     assert QImage(str(four_k_path)).height() == 2160
-    # The same layout: every feature sits at twice the pixel offset.
     rect_1080 = _poster_plot_rect(state, (1920, 1080))
     rect_4k = _poster_plot_rect(state, (3840, 2160))
     assert rect_4k.left() == pytest.approx(rect_1080.left() * 2.0)
     assert rect_4k.top() == pytest.approx(rect_1080.top() * 2.0)
     assert rect_4k.width() == pytest.approx(rect_1080.width() * 2.0)
     assert rect_4k.height() == pytest.approx(rect_1080.height() * 2.0)
-    # The aspect lock is a property of the data, so it survives the scale.
     span_x = math.log10(20000.0) - math.log10(20.0)
     db_per_pixel = (state.y_max - state.y_min) / rect_4k.height()
     decades_per_pixel = span_x / rect_4k.width()
@@ -669,7 +661,6 @@ def test_trace_width_thickens_the_curves_and_nothing_else(qapp) -> None:
     default = _recorded_poster(state, ExportStyle())
     thick = _recorded_poster(state, ExportStyle(trace_width=3.0))
 
-    # The three-point curve pen became nine; the hairline grid did not move.
     assert 3.0 in default.pens
     assert 9.0 in thick.pens
     assert thick.pens.count(1.0) == default.pens.count(1.0)
@@ -689,10 +680,6 @@ def test_text_size_enlarges_the_labels_without_moving_the_axis(qapp) -> None:
     small_boxes = boxes_of(default)
     big_boxes = boxes_of(large)
 
-    # Only labels drawn in both renders can be compared. Which ones survive the
-    # collision guard depends on the runner's font metrics, so the test states
-    # the rule rather than assuming a fixed set: every label it does see keeps
-    # its place on the axis and doubles.
     frequency_labels = [
         label for _freq, label in FREQUENCY_TICKS if label in small_boxes and label in big_boxes
     ]
@@ -703,7 +690,6 @@ def test_text_size_enlarges_the_labels_without_moving_the_axis(qapp) -> None:
         assert big.height() == pytest.approx(small.height() * 2.0)
         assert big.center().x() == pytest.approx(small.center().x())
 
-    # Amplitude labels stay on their grid line and only grow.
     step = 5.0
     values = []
     value = math.ceil(state.y_min / step) * step
@@ -718,7 +704,6 @@ def test_text_size_enlarges_the_labels_without_moving_the_axis(qapp) -> None:
         assert big.height() == pytest.approx(small.height() * 2.0)
         assert big.center().y() == pytest.approx(small.center().y())
 
-    # Every typeface on the poster is drawn twice as large.
     assert large.font_sizes
     assert sorted(large.font_sizes) == pytest.approx(
         sorted(size * 2.0 for size in default.font_sizes if size > 0)
@@ -746,12 +731,9 @@ def test_tick_labels_thin_out_only_when_they_would_collide(qapp) -> None:
     ]
     huge_labels = [text for text in huge.text if text in {label for _f, label in FREQUENCY_TICKS}]
 
-    # Which labels survive the guard depends on the runner's font metrics, so
-    # the test states the rule rather than a fixed set.
     assert default_labels
     assert huge_labels, "some labels are still drawn"
     assert len(huge_labels) < len(default_labels), "a colliding size drops one"
-    # The thinned set is a subsequence: nothing is reordered or replaced.
     assert huge_labels == [label for label in default_labels if label in set(huge_labels)]
 
 
@@ -761,8 +743,6 @@ def test_amplitude_labels_thin_out_on_a_short_canvas(qapp) -> None:
     full = _recorded_poster(state, ExportStyle())
     huge = _recorded_poster(state, ExportStyle(text_size=4.0))
 
-    # "20", "50", "100", "200" and "500" are also frequency ticks, so they are
-    # not part of this comparison.
     amplitude_labels = {f"{value:g}" for value in range(-40, 41, 5)} - {
         "20",
         "50",
@@ -786,8 +766,6 @@ def test_footer_steps_down_only_when_the_enlarged_text_needs_it(qapp) -> None:
     default = _recorded_poster(state, ExportStyle())
     large = _recorded_poster(state, ExportStyle(text_size=4.0))
 
-    # At the default size a long footer keeps its size and wraps as it always
-    # did; enlarged, it steps down towards the default instead of being cut off.
     assert 18.0 in default.font_sizes
     assert min(size for size in large.font_sizes if size >= 18.0) < 72.0
     assert 18.0 in large.font_sizes or min(large.font_sizes) >= 18.0

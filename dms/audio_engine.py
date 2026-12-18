@@ -50,7 +50,6 @@ def refresh_audio_backend() -> bool:
         initialize()
         return True
     except Exception:
-        # _terminate/_initialize are private sounddevice API with no documented errors.
         logger.warning("Audio backend refresh failed", exc_info=True)
         return False
 
@@ -296,12 +295,8 @@ def device_channel_count(device: Any, kind: str = "input") -> int:
     return d[f"max_{kind}_channels"]
 
 
-# Level monitor — runs as a background InputStream
-
-#: Silence floor reported by every level reader, in dBFS.
 SILENCE_DBFS = -120.0
 
-#: How often the monitors re-emit their latest level on the GUI thread.
 LEVEL_EMIT_INTERVAL_MS = 50
 
 
@@ -314,7 +309,7 @@ def _block_dbfs(block: np.ndarray) -> float:
 
 
 class LevelMonitor(QObject):
-    level_updated = pyqtSignal(float)  # RMS in dBFS (-inf … 0)
+    level_updated = pyqtSignal(float)
     error_occurred = pyqtSignal(str)
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -325,9 +320,6 @@ class LevelMonitor(QObject):
         self._running = False
         self._lock = threading.Lock()
         self._latest_dbfs = SILENCE_DBFS
-        # The PortAudio callback only stores a float; the signal is emitted
-        # from this timer on the thread that owns the monitor, so nothing
-        # allocates or locks a Qt event queue inside the realtime callback.
         self._emit_timer = QTimer(self)
         self._emit_timer.setInterval(LEVEL_EMIT_INTERVAL_MS)
         self._emit_timer.timeout.connect(self._emit_latest)
@@ -417,7 +409,6 @@ class LevelMonitor(QObject):
                 return
             ch = min(self._channel, indata.shape[1] - 1)
         db = _block_dbfs(indata[:, ch])
-        # No signal emission here: this runs on the PortAudio callback thread.
         with self._lock:
             self._latest_dbfs = db
 
@@ -504,14 +495,10 @@ class DualLevelMonitor(QObject):
         if not self._running or indata.shape[1] < 2:
             return
         pair = (_block_dbfs(indata[:, 0]), _block_dbfs(indata[:, 1]))
-        # No signal emission here: this runs on the PortAudio callback thread.
         with self._lock:
             self._latest_pair = pair
 
 
-# Device poller — enumerates devices off the GUI thread
-
-#: How often the device poller re-enumerates PortAudio.
 DEVICE_POLL_INTERVAL_MS = 1500
 
 
@@ -548,7 +535,6 @@ class _DevicePollWorker(QObject):
         self._last: tuple[list, list] | None = None
 
     def set_paused(self, paused: bool) -> None:
-        # A single bool assignment; safe to call from the GUI thread.
         self._paused = bool(paused)
 
     def request_stop(self) -> None:
@@ -573,7 +559,6 @@ class _DevicePollWorker(QObject):
             outputs = get_output_devices()
             inputs = get_input_devices()
         except Exception:
-            # Last guard on the poll thread: an escaped exception would abort the app.
             logger.warning("Device poll failed", exc_info=True)
             return
         identity = (_device_identity(outputs), _device_identity(inputs))
@@ -581,8 +566,6 @@ class _DevicePollWorker(QObject):
             return
         self._last = identity
         if self._silent_first:
-            # The first poll only establishes the baseline: the caller already
-            # knows the device set it started with.
             self._silent_first = False
             return
         if self._stopped:
@@ -614,8 +597,6 @@ class DevicePoller(QObject):
         self._thread: QThread | None = None
         self._worker: _DevicePollWorker | None = None
         self._paused = False
-        # A QThread that refused to join is never destroyed; deleting a
-        # running QThread aborts the process.
         self._orphaned_threads: list[QThread] = []
 
     def is_running(self) -> bool:
@@ -661,7 +642,6 @@ class DevicePoller(QObject):
             if not thread.wait(5000):
                 self._orphaned_threads.append(thread)
         except RuntimeError:
-            # The QThread's C++ object is already gone.
             logger.warning("Device poll thread could not be stopped", exc_info=True)
             self._orphaned_threads.append(thread)
 
@@ -669,16 +649,11 @@ class DevicePoller(QObject):
         self.devices_changed.emit(outputs, inputs)
 
 
-# Sweep worker — runs measurement in background thread
-
-
 class SweepWorker(QObject):
-    finished = pyqtSignal(np.ndarray, np.ndarray)  # recording, sweep
+    finished = pyqtSignal(np.ndarray, np.ndarray)
     error = pyqtSignal(str)
-    progress = pyqtSignal(float)  # 0.0 … 1.0
-    timing_quality = pyqtSignal(
-        float, float, float, float
-    )  # start_conf, end_conf, drift_ms, snr_db
+    progress = pyqtSignal(float)
+    timing_quality = pyqtSignal(float, float, float, float)
     measurement_diagnostics = pyqtSignal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -825,7 +800,6 @@ class SweepWorker(QObject):
             self.error.emit(f"PortAudio error starting stream: {e}")
             return
 
-        # Poll for completion with abort support
         total_time = total_n / fs
         start = time.monotonic()
         while True:
@@ -865,7 +839,6 @@ class SweepWorker(QObject):
         except MeasurementAlignmentError as exc:
             diagnostics = replace(exc.diagnostics, buffer_size=int(buffer_size))
             if failed_recording_dir:
-                # Diagnostics must never turn a failed sweep into a crash.
                 with contextlib.suppress(Exception):
                     save_failed_recording(
                         failed_recording_dir,
@@ -905,9 +878,6 @@ class SweepWorker(QObject):
             float(alignment.end.timing_error_ms),
             float(alignment.snr_db),
         )
-        # The impulse-response window needs the decay that follows the sweep;
-        # the aligned window itself is exactly sweep-length, so the recorded
-        # tail is appended here rather than widening the alignment result.
         recording = alignment.aligned_recording
         tail = getattr(alignment, "aligned_recording_tail", None)
         if tail is not None and len(tail) > 0:

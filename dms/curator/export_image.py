@@ -33,13 +33,9 @@ ASPECT_LOCK_DB_PER_DECADE = 25.0
 DITHER_FOOTER_HEIGHT = 78.0
 DITHER_FOOTER_HORIZONTAL_MARGIN = 40.0
 
-# The poster is designed once in these units and scaled to the requested
-# canvas, so a 4K PNG is the same layout with twice the pixels rather than a
-# re-flowed one.
 REFERENCE_WIDTH = 1920.0
 REFERENCE_HEIGHT = 1080.0
 
-# Canvas sizes the Curator offers. Every one is 16:9 like the reference.
 EXPORT_SIZES: tuple[tuple[str, tuple[int, int]], ...] = (
     ("HD", (1280, 720)),
     ("1080p", (1920, 1080)),
@@ -48,13 +44,9 @@ EXPORT_SIZES: tuple[tuple[str, tuple[int, int]], ...] = (
 )
 DEFAULT_EXPORT_SIZE: tuple[int, int] = (1920, 1080)
 
-# Trace weight and text size are the only weights the export offers on top of
-# the canvas scale.
 MIN_EXPORT_WEIGHT = 0.5
 MAX_EXPORT_WEIGHT = 4.0
 
-# How far two tick labels may overlap before one is dropped. A few reference
-# pixels is the side bearing between glyphs, not a collision.
 TICK_LABEL_TOLERANCE = 6.0
 
 
@@ -146,12 +138,8 @@ def export_graph_image(
     try:
         brand = branding.active() if brand_mode else None
         if brand is not None:
-            # A brand lays its own poster out from the canvas size, so it is
-            # handed device coordinates untouched.
             brand.draw_poster(painter, state, size)
         else:
-            # Everything below draws in reference units and is scaled once,
-            # which keeps the layout identical at every canvas size.
             scale = export_canvas_scale(size)
             painter.save()
             painter.scale(scale, scale)
@@ -352,8 +340,6 @@ def _draw_footer(
         _draw_classic_bevel(painter, footer_rect, tokens, recessed=True)
     footer = "    ".join(item for item in (text.hrtf_note.strip(), text.notes.strip()) if item)
     footer_family = tokens.typography.ui_family if classic else "Arial"
-    # Start at the enlarged size and step down only as far as the default, so a
-    # long footer keeps today's behaviour and an enlarged one is never cut off.
     default_size = float(17 if classic else 18)
     footer_size = default_size * style.text_size
     footer_font = style.exact_font(footer_family, footer_size)
@@ -524,8 +510,6 @@ def fit_title(
     style = style or ExportStyle()
     font = QFont(family, maximum_size, QFont.Weight.Black)
     for size in range(int(maximum_size), int(minimum_size) - 1, -1):
-        # The step stays one point in reference units, so the default style
-        # picks exactly the size it always picked.
         font.setPointSizeF(size * style.text_size)
         if QFontMetrics(font).horizontalAdvance(text) <= max_width:
             return text, QFont(font)
@@ -566,8 +550,6 @@ def _draw_legend(
     for column in range(columns):
         column_layers = shown[column * 8 : (column + 1) * 8]
         widest_label = max(metrics.horizontalAdvance(layer.name) for layer, _curve in column_layers)
-        # The swatch, its gap and the column padding all grow with the text so
-        # a larger legend still fits its own box.
         column_widths.append(max(style.text_space(270.0), style.text_space(56.0) + widest_label))
     box_width = sum(column_widths) + style.text_space(24.0)
     box_height = (
@@ -673,8 +655,6 @@ def _draw_grid(
     painter.setFont(font)
     metrics = QFontMetrics(font)
     labels = label_color or color
-    # A larger text size can make neighbouring labels touch. The grid lines and
-    # the plot never move; only a label that would collide is dropped.
     drawn_frequency_right = -math.inf
     for freq, label in FREQUENCY_TICKS:
         x = _x_for_freq(rect, freq)
@@ -701,8 +681,6 @@ def _draw_grid(
             continue
         drawn_frequency_right = x + text_width / 2.0
         painter.setPen(labels)
-        # The label boxes grow with the text so a larger size is not clipped;
-        # they stay anchored to the tick, so the axis itself does not move.
         label_width = style.text_space(56.0)
         label_height = style.text_space(24.0)
         painter.drawText(
@@ -726,8 +704,6 @@ def _draw_grid(
         painter.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 55), 1))
         painter.drawLine(QPointF(rect.left(), py), QPointF(rect.right(), py))
         text = f"{y:g}"
-        # Amplitude labels are drawn from the bottom up, so the guard compares
-        # this label's lower edge with the previous label's upper edge.
         if (
             drawn_amplitude_py is not None
             and py - drawn_amplitude_py + amplitude_box_height > TICK_LABEL_TOLERANCE
@@ -893,7 +869,6 @@ def _draw_variation_band(
     median = curve.median_db
     p75 = curve.p75_db
     p90 = curve.p90_db
-    # Population minimum and maximum, stepped with the percentiles so they align.
     extrema = (
         (curve.p0_db, curve.p100_db)
         if curve.p0_db is not None and curve.p100_db is not None
@@ -971,13 +946,9 @@ def aspect_locked_rect(
         return rect
     target_ratio = span_x / span_y
     if target_ratio > view_ratio:
-        # Keep the full frequency span; the dB range grows, so the data is
-        # drawn into a shorter band centred vertically.
         height = rect.height() * (view_ratio / target_ratio)
         top = rect.top() + (rect.height() - height) / 2.0
         return QRectF(rect.left(), top, rect.width(), height)
-    # Keep the dB range; the frequency range grows, so the data is drawn into a
-    # narrower band centred horizontally.
     width = rect.width() * (target_ratio / view_ratio)
     left = rect.left() + (rect.width() - width) / 2.0
     return QRectF(left, rect.top(), width, rect.height())

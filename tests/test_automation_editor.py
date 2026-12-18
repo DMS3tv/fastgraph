@@ -71,7 +71,6 @@ def test_editor_round_trips_every_step_field(qapp, tmp_path: Path) -> None:
     reloaded = load_automation(saved_path)
 
     assert saved_path == path
-    # Only the app-version stamps may change on a save.
     stamps = {"updated_app_version": "", "created_app_version": ""}
     assert reloaded.to_dict() | stamps == automation.to_dict() | stamps
     first, second = reloaded.steps

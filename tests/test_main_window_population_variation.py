@@ -45,8 +45,6 @@ def test_one_measurement_gets_population_compensation_band(
         variation.p75,
         variation.p90,
     )
-    # One measurement has no spread of its own, so the band is the population
-    # sigma alone, centred on the compensated measurement.
     comp = np.array([[1.0, 2.0, 3.0, 4.0, 5.0], [10.0, 20.0, 30.0, 40.0, 50.0]])
     sigma = sigma_from_percentiles(comp[:, 0], comp[:, 1], comp[:, 3], comp[:, 4])
     expected_median = np.array([10.0, 100.0]) - comp[:, 2]

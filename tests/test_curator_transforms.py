@@ -147,8 +147,6 @@ def test_variation_hrtf_expands_an_existing_variation_band(
 
     transformed = apply_layer_transform(layer)
 
-    # The two spreads add in quadrature
-    # around the compensated median.
     comp = np.array([[1.0, 2.0, 3.0, 4.0, 5.0], [10.0, 20.0, 30.0, 40.0, 50.0]])
     sigma_hrtf = sigma_from_percentiles(comp[:, 0], comp[:, 1], comp[:, 3], comp[:, 4])
     sigma_meas = sigma_from_percentiles(
@@ -320,7 +318,6 @@ def test_combining_a_narrow_and_a_wide_band_keeps_the_wide_tails() -> None:
     assert p10 == pytest.approx(-6.567, abs=0.02)
     assert p75 == pytest.approx(1.205, abs=0.02)
     assert p25 == pytest.approx(-1.205, abs=0.02)
-    # The old percentile-of-percentiles answer was +/-5.5 dB.
     assert abs(p90) > 6.0
 
 
@@ -357,7 +354,6 @@ def test_combine_applies_offsets_and_hrtf_before_pooling() -> None:
 
     median = _at_1khz(combined)[2]
     assert median == pytest.approx(0.0, abs=0.02)
-    # A +/-3 dB separation between two +/-2 dB bands must widen the pooled band.
     assert _at_1khz(combined)[4] > 3.0
     assert np.array_equal(first.curve.median_db, original)
 

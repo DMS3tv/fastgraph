@@ -111,7 +111,6 @@ def test_export_curve_writes_smoothing_header(tmp_path: Path) -> None:
 
     text = output.read_text(encoding="utf-8")
     assert "* Smoothing: 1/48 octave" in text
-    # Without a level mode the historical normalization line is unchanged.
     assert "* Normalization: 1 kHz reference offset only (shape preserved)" in text
     assert "* Level: dB SPL (calibrated)" not in text
 

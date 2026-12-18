@@ -194,8 +194,6 @@ def test_starting_a_sweep_stops_the_channel_balance_generator(
     window.measure.queue.target = 0
     window.measure.queue.state = QueueState.QUEUE_RUNNING
 
-    # No active queue: returns to idle without starting hardware, but the
-    # generator stop is unconditional on any sweep start path.
     window.measure.queue.target = 1
     window.measure.queue.index = 0
     monkeypatch.setattr(window.devices, "current_output_device", lambda: None)
@@ -283,8 +281,6 @@ def test_close_prompts_before_discarding_kept_curves(make_main_window, monkeypat
     assert confirm() is True
 
     window.measure.kept_curves.append(flat_curve())
-    # The prompt is about *unsaved* work now, so keeping a curve has to mark
-    # the Measure session dirty the way ``MeasureController.on_keep`` does.
     window.measure_io.mark_dirty()
     answers = []
 

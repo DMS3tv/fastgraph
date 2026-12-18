@@ -80,10 +80,7 @@ class RecoveryCandidate:
     path: Path
     kind: str
     preserved_at: datetime
-    #: What the session holds, e.g. ``"3 sweeps"``, shown in the dialog.
     summary: str = ""
-    #: Set when the file is readable JSON that this Fastgraph cannot open, so
-    #: the recovery dialog can explain it instead of the file being quarantined.
     error: str = ""
 
     @property
@@ -97,7 +94,6 @@ class RecoveryCandidate:
         return f"{kind} — {stamp} — {self.error or self.summary}"
 
 
-#: ``_pending`` value meaning "ask the snapshot provider when the save runs".
 _PULL = object()
 
 
@@ -143,8 +139,6 @@ class RecoveryManager(QObject):
         self.deferred_root = self.root / "deferred"
         self.quarantine_root = self.root / "quarantine"
         self.clean_exit_path = self.root / CLEAN_EXIT_MARKER if clean_exit_marker else None
-        #: True while the previous-generation copy is failing. The newest
-        #: snapshot is still saved; only the second generation is missing.
         self.rotation_degraded = False
 
         self._name = name
@@ -172,8 +166,6 @@ class RecoveryManager(QObject):
         self._maximum_timer.setInterval(int(maximum_ms))
         self._maximum_timer.timeout.connect(self._dispatch)
         self._worker_finished.connect(self._on_worker_finished)
-
-    # -- scheduling ------------------------------------------------------
 
     def enable(self) -> None:
         self._enabled = True
@@ -233,8 +225,6 @@ class RecoveryManager(QObject):
         except OSError as exc:  # pragma: no cover - best effort only
             logger.warning("Could not record a clean %s exit: %s", self._name, exc)
 
-    # -- candidates ------------------------------------------------------
-
     def candidates(self) -> list[RecoveryCandidate]:
         """Recoverable sessions, newest first.
 
@@ -283,8 +273,6 @@ class RecoveryManager(QObject):
             raise OSError(f"Could not validate the deferred {self._name} recovery session.")
         return kept
 
-    # -- worker ----------------------------------------------------------
-
     def _dispatch(self) -> None:
         if not self._enabled or self._closing or self._pending is None:
             return
@@ -307,7 +295,6 @@ class RecoveryManager(QObject):
             return
         try:
             self.root.mkdir(parents=True, exist_ok=True)
-            # Any new state means this run is no longer a clean exit.
             if self.clean_exit_path is not None:
                 self._remove(self.clean_exit_path)
         except OSError as exc:
@@ -369,8 +356,6 @@ class RecoveryManager(QObject):
         if self._pending is not None and not self._closing:
             self._dispatch()
 
-    # -- helpers ---------------------------------------------------------
-
     def _valid_candidate(self, path: Path, kind: str) -> RecoveryCandidate | None:
         if not path.is_file():
             return None
@@ -379,11 +364,8 @@ class RecoveryManager(QObject):
         except OSError:
             modified = datetime.now()
         try:
-            # Parse directly rather than through the workspace loader: a
-            # damaged file has to stay put here so it can be quarantined.
             summary = self._validate(json.loads(path.read_text(encoding="utf-8")))
         except self._unsupported:
-            # The file is intact; this build is simply too old to read it.
             return RecoveryCandidate(
                 path=path,
                 kind=kind,

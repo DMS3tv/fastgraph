@@ -81,13 +81,11 @@ def test_save_then_load_restores_curves_metadata_hrtf_and_level_mode(
     assert window.measure_io.dirty is False
     assert window.measure_io.session_path == path
 
-    # A fresh window must rebuild the same workspace from that one file.
     other = make_main_window()
     _open_from(monkeypatch, path)
     assert other.measure_io.load_session() is True
 
     assert len(other.measure.kept_curves) == 2
-    # Arrays serialize rounded to six decimals.
     np.testing.assert_allclose(
         other.measure.kept_curves[1][1], window.measure.kept_curves[1][1], atol=1e-5
     )
@@ -150,7 +148,6 @@ def test_dirty_flag_and_window_title_track_the_session(
     assert window.measure_io.dirty is True
     assert window.windowTitle().endswith("• tracked*")
 
-    # New Session offers to save first; the prompt is modal, so answer it here.
     window.measure_io._confirm_discard_measure_session = lambda: True
     window.measure_io.new_session()
     assert window.measure_io.dirty is False
@@ -225,7 +222,6 @@ def test_close_prompt_offers_save_only_while_dirty(tmp_path, monkeypatch, make_m
     answers.append(measure_io_module.QMessageBox.StandardButton.Cancel)
     assert confirm() is False
     assert seen["buttons"] & measure_io_module.QMessageBox.StandardButton.Save
-    # No file yet, so the safe default is Cancel rather than a Save dialog.
     assert seen["default"] == measure_io_module.QMessageBox.StandardButton.Cancel
 
     answers.append(measure_io_module.QMessageBox.StandardButton.Discard)
@@ -275,8 +271,6 @@ def test_startup_recovery_restores_a_candidate(monkeypatch, make_main_window) ->
     window.measure_io._measure_recovery.enable = lambda: enabled.append(True)
 
     class _Dialog:
-        # The window compares against the module-level class, which this stub
-        # replaces, so it has to carry the same action constants.
         RESTORE = MeasureRecoveryDialog.RESTORE
         DISCARD = MeasureRecoveryDialog.DISCARD
         KEEP = MeasureRecoveryDialog.KEEP

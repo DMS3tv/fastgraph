@@ -117,8 +117,6 @@ def test_alignment_tail_stops_before_end_markers_in_bluetooth_mode() -> None:
     gap = layout.end_marker_gap_samples
     assert gap < layout.post_silence_samples
     assert len(result.aligned_recording_tail) == gap
-    # The tail must stop at the marker gap: no end-marker energy may leak into
-    # the analysis window.
     marker_energy = float(
         np.max(
             np.abs(

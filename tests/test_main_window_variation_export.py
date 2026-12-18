@@ -99,7 +99,6 @@ def test_export_variation_uses_current_variation_data(
     assert np.array_equal(written["median_db"], np.array([0.0]))
     assert np.array_equal(written["p75_db"], np.array([1.0]))
     assert np.array_equal(written["p90_db"], np.array([2.0]))
-    # A band without extrema writes the six-column file.
     assert written["p0_db"] is None and written["p100_db"] is None
     assert written["output_path"] == save_path
     assert written["n_sweeps"] == 1
@@ -161,7 +160,6 @@ def test_two_channel_variation_exports_without_a_plot_redraw(
     assert info_calls == []
     assert redraws == []
     assert written["n_sweeps"] == 2
-    # Channel 2 only: its two flat curves sit at -2 and -6 dB.
     np.testing.assert_allclose(written["median_db"], -4.0, atol=1e-9)
     np.testing.assert_allclose(written["p10_db"], -5.6, atol=1e-9)
     np.testing.assert_allclose(written["p90_db"], -2.4, atol=1e-9)

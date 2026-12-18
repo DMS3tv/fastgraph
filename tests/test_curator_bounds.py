@@ -46,7 +46,6 @@ def test_bounds_files_may_use_different_frequency_grids(tmp_path: Path) -> None:
     assert lower_values.shape == freqs.shape
     assert lower_values[0] == pytest.approx(-5.0)
     assert lower_values[-1] == pytest.approx(-1.0)
-    # Zipping by index would have paired 200 Hz with the lower bound's 20 kHz.
     assert lower_values[1] < -3.0
 
 

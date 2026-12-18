@@ -55,8 +55,6 @@ class ConsoleWidget(QWidget):
     def __init__(self, store: ConsoleEventStore, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._store = store
-        # Lines currently in the document, so a new event can be appended
-        # without counting the store's events again.
         self._shown_lines = 0
         self._build_ui()
         store.event_added.connect(self._on_event_added)

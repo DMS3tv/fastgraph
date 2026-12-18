@@ -74,7 +74,6 @@ class SquiglinkController(QObject):
         return host, port
 
     def upload(self) -> None:
-        # Upload what is displayed, exactly as Export Average writes it.
         curve = self._window.measure.bottom_curve_for_display()
         if curve is None:
             QMessageBox.information(
@@ -115,15 +114,9 @@ class SquiglinkController(QObject):
         self._settings.set("squiglink_remember_credentials", remember)
         if not remember:
             self._settings.set("squiglink_credentials_encrypted", None)
-        # Credentials that turn out to be wrong (or that went to a server whose
-        # host key was rejected) are never written to disk: the save happens in
-        # _on_squiglink_upload_finished, after a successful upload.
 
         compensated = self._window.measure.is_hrtf_active()
         channel_label = self._window.measure.active_measure_label()
-        # Squiglink requires exactly one channel side per file and has no way to
-        # represent a combined L/R result. A Combined ("BOTH") upload is sent as
-        # the L side on purpose; the "BOTH L" name modifier below marks it.
         required_side = (
             ("R" if channel_label == "R" else "L")
             if self._window.measure.two_channel_enabled
@@ -225,9 +218,6 @@ class SquiglinkController(QObject):
         progress.setMinimumDuration(0)
         progress.setAutoClose(False)
         progress.setAutoReset(False)
-        # Direct, not queued: the worker thread is blocked inside run(), so a
-        # queued cancel would not be delivered until the upload it is meant to
-        # interrupt had already finished. cancel() only sets thread-safe flags.
         progress.canceled.connect(worker.cancel, Qt.ConnectionType.DirectConnection)
 
         self._squiglink_upload_context = {
@@ -335,7 +325,6 @@ class SquiglinkController(QObject):
         filename = str(result.get("filename") or context.get("filename") or "")
         phone_book_status = str(result.get("phone_book_status") or "")
         if context.get("remember"):
-            # Only a credential that actually worked is written to disk.
             self._settings.set(
                 "squiglink_credentials_encrypted",
                 encrypt_credentials(context.get("username", ""), context.get("password", "")),

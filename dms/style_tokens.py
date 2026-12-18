@@ -84,7 +84,6 @@ class ThemeTokens:
     terminal_chrome: bool = False
     dither_chrome: bool = False
     stipple_traces: bool = False
-    # Monochrome: square viewports, ink toggles and ink primary buttons.
     ink_controls: bool = False
     trace_palette: tuple[str, ...] = ()
 
@@ -391,7 +390,6 @@ JOEL_TOKENS = ThemeTokens(
     text="#000000",
     muted="#5C5C5C",
     disabled="#A3A3A3",
-    # Borderless: outlines take the page colour, fills separate controls.
     border="#FFFFFF",
     selected="#E4E4E4",
     accent="#000000",
@@ -460,7 +458,6 @@ JOEL_DARK_TOKENS = ThemeTokens(
     ),
 )
 
-# Trace cycle for themes without their own palette (Curator, R&D).
 DEFAULT_TRACE_COLORS = [
     "#15f4ee",
     "#d8ff38",
@@ -474,7 +471,6 @@ DEFAULT_TRACE_COLORS = [
 THEME_DEFINITIONS: tuple[ThemeDefinition, ...] = (
     ThemeDefinition("joel", "Joel", JOEL_TOKENS, "joel"),
     ThemeDefinition("joel_dark", "Joel Dark", JOEL_DARK_TOKENS, "joel"),
-    # Keys stay "dark"/"light" so saved settings keep working.
     ThemeDefinition("dark", "Glow Dark", DARK_TOKENS),
     ThemeDefinition("light", "Glow Light", LIGHT_TOKENS),
     ThemeDefinition("fastgraph95", "FastGraph 95", FASTGRAPH_95_TOKENS, "fastgraph95"),

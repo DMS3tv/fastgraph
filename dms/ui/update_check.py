@@ -96,7 +96,6 @@ class UpdateCheck(QObject):
         )
 
     def _on_update_check_failed(self, _error: str) -> None:
-        # Keep this fully non-intrusive by silently failing.
         self._pending_update_url = None
         self._update_button.setVisible(False)
         logger.warning(
@@ -106,8 +105,6 @@ class UpdateCheck(QObject):
     def _open_update_url(self) -> None:
         if not self._pending_update_url:
             return
-        # Second gate: the feed was validated at parse time, but the URL is
-        # about to be handed to the OS browser, so re-check it here too.
         if not is_allowed_release_url(self._pending_update_url):
             logger.warning(
                 "Blocked update link outside the project release org",

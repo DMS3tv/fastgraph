@@ -129,7 +129,6 @@ def test_heavy_codec_degradation_falls_back_to_sweep_with_warning(name: str) -> 
 def test_bluetooth_failure_diagnostics_carry_snr_and_integrity() -> None:
     """Every Bluetooth failure now reports the level evidence it was judged on."""
     sweep, layout, rec = _bluetooth_recording(**FALLBACK_CASES["heavy_codec_real_snr"])
-    # Force a hard failure by disabling the fallback's SNR reachability.
     import dms.measurement_alignment as alignment_module
 
     original = alignment_module._BLUETOOTH_FALLBACK_MIN_SNR_DB
@@ -191,7 +190,6 @@ def test_failed_recording_dump_round_trips_and_replays(tmp_path) -> None:
     assert json_path.with_suffix(".wav").exists()
     payload = json.loads(json_path.read_text())
     assert payload["failure"]["reason"] == exc.value.reason
-    # Reason enums serialise as their plain string codes.
     assert f'"reason": "{exc.value.reason.value}"' in json_path.read_text()
     assert payload["alignment_settings"]["bluetooth_headphone_mode"] is True
     assert payload["extra"]["input_device"] == "Fixture"
@@ -200,7 +198,6 @@ def test_failed_recording_dump_round_trips_and_replays(tmp_path) -> None:
     assert loaded_payload["fs"] == FS
     np.testing.assert_allclose(recording, silence, atol=1e-6)
 
-    # Replaying reproduces the same decision.
     from tools.replay_failed_recording import replay
 
     assert replay(json_path, {}) == 1

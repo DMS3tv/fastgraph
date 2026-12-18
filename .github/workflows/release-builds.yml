@@ -25,15 +25,9 @@ permissions:
   contents: write
 
 env:
-  # CI runs the same interpreter as local development (.venv is CPython 3.14),
-  # so CI and dev resolve identical wheels. Checked 2026-09-08: every package in
-  # requirements.lock publishes a CPython 3.14 wheel for win_amd64, macOS arm64,
-  # and manylinux x86_64, so nothing has to build from source on any runner.
   PYTHON_VERSION: "3.14"
 
 jobs:
-  # Lint and the test matrix live in ci.yml, which also runs on every push
-  # and pull request; the build starts only after they pass on this ref.
   checks:
     name: Checks
     uses: ./.github/workflows/ci.yml
@@ -99,36 +93,6 @@ jobs:
           ./build_macos.sh
           ditto -c -k --sequesterRsrc --keepParent "dist/FastGraph Beta.app" "${{ matrix.artifact_path }}"
 
-      # Not enabled yet. Enabling it requires an Apple Developer ID certificate
-      # in the runner keychain plus the four repository secrets below. Until
-      # then the app ships with an ad-hoc signature, which macOS treats as a new
-      # application on every update (the microphone grant resets each time).
-      # See "Signing and notarization (not yet enabled)" in README.md.
-      #
-      # - name: Sign and notarize macOS app
-      #   if: runner.os == 'macOS'
-      #   env:
-      #     APPLE_DEVELOPER_ID: ${{ secrets.APPLE_DEVELOPER_ID }}
-      #     APPLE_ID: ${{ secrets.APPLE_ID }}
-      #     APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-      #     APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      #   run: |
-      #     codesign --deep --force --options runtime \
-      #       --sign "$APPLE_DEVELOPER_ID" \
-      #       --timestamp \
-      #       "dist/FastGraph Beta.app"
-      #     codesign --verify --strict --verbose=2 "dist/FastGraph Beta.app"
-      #     ditto -c -k --sequesterRsrc --keepParent \
-      #       "dist/FastGraph Beta.app" "${{ matrix.artifact_path }}"
-      #     xcrun notarytool submit "${{ matrix.artifact_path }}" \
-      #       --apple-id "$APPLE_ID" \
-      #       --team-id "$APPLE_TEAM_ID" \
-      #       --password "$APPLE_APP_PASSWORD" \
-      #       --wait
-      #     xcrun stapler staple "dist/FastGraph Beta.app"
-      #     rm -f "${{ matrix.artifact_path }}"
-      #     ditto -c -k --sequesterRsrc --keepParent \
-      #       "dist/FastGraph Beta.app" "${{ matrix.artifact_path }}"
 
       - name: Build Windows app
         if: runner.os == 'Windows'
@@ -201,8 +165,6 @@ jobs:
           mv ../SHA256SUMS.txt .
           cat SHA256SUMS.txt
 
-      # One upload per asset. A single `gh release upload "$TAG" release-assets/*`
-      # word-splits any asset name that contains a space.
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ github.token }}

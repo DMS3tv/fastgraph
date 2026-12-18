@@ -226,8 +226,6 @@ def test_two_automations_on_one_trigger_both_run(make_main_window, tmp_path: Pat
     window.commands.trigger("queue_complete")
     assert _completed_names(window) == ["First", "Second"]
 
-    # The same trigger raised while a step is still running: both automations
-    # are queued and run afterwards instead of being dropped with a warning.
     window._console_events.clear()
     window.commands.running = True
     window.commands.trigger("queue_complete")

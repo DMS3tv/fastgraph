@@ -19,23 +19,11 @@ from dms.measurement_layout import MeasurementSignalLayout
 class AlignmentSettings:
     latency: str = "low"
     bluetooth_headphone_mode: bool = False
-    # Minimum peak-to-background confidence of the sweep correlation. Applies
-    # in every mode. 0 turns the check off. Rolloff at the band edges raises
-    # this value, so it is safe for headphones with little output at 20 Hz or
-    # 20 kHz.
     start_alignment_confidence_min: float = 6.0
     end_marker_confidence_min: float = 7.0
     timing_drift_max_ms: float = 35.0
-    # Minimum level margin of the middle 60 % of the aligned sweep above the
-    # measured noise floor, in dB. 0 turns the check off. A recording is only
-    # rejected when BOTH this margin and the alignment confidence fall below
-    # their minimums; each metric alone has valid-measurement counterexamples.
     sweep_noise_margin_min_db: float = 3.0
-    # SNR below this value produces a warning, never a rejection. 0 disables.
     snr_warn_db: float = 10.0
-    # Hard floor on the normalized correlation coefficient at the chosen sweep
-    # start. Valid sweeps sit at 0.39 or above, silence and unrelated signals
-    # at 0.04 or below. Not user-configurable.
     peak_correlation_min: float = 0.10
 
 
@@ -64,10 +52,7 @@ class StartAlignmentResult:
     marker_locked_candidate: int | None
     start_confidence: float
     start_marker_confidence: float
-    # Peak-to-next-best confidence. Reported only; a valid sweep with a strong
-    # secondary arrival scores close to 1.0 here, so it must not gate.
     nextbest_confidence: float = 0.0
-    # Normalized correlation coefficient at the sweep-correlation candidate.
     peak_correlation: float = 0.0
 
 
@@ -155,9 +140,6 @@ class MeasurementAlignmentResult:
     end: EndMarkerResult
     snr_db: float
     diagnostics: MeasurementDiagnostics
-    #: Recording captured after the sweep ended, for impulse-response tails.
-    #: ``aligned_recording`` itself stays exactly sweep-length; analysis code
-    #: that wants the decay concatenates this onto it. May be empty.
     aligned_recording_tail: np.ndarray = field(
         default_factory=lambda: np.zeros(0, dtype=np.float32)
     )
@@ -166,17 +148,9 @@ class MeasurementAlignmentResult:
 _BLUETOOTH_FALLBACK_MIN_SWEEP_CONFIDENCE = 3.0
 _BLUETOOTH_FALLBACK_STRONG_SWEEP_CONFIDENCE = 5.0
 _BLUETOOTH_FALLBACK_MIN_START_MARKER_CONFIDENCE = 3.5
-# Real Bluetooth runs in the diagnostics log have a median SNR of 16 dB; the
-# old 18 dB floor made the fallback unreachable in practice.
 _BLUETOOTH_FALLBACK_MIN_SNR_DB = 10.0
 _BLUETOOTH_FALLBACK_MIN_SWEEP_RMS = 1e-7
-# Normalized correlation coefficient of the deconvolution-free sweep match.
-# Unlike the old raw time-domain dot product with the undeconvolved sweep,
-# this is not defeated by a headphone's phase response.
 _BLUETOOTH_FALLBACK_MIN_PEAK_CORRELATION = 0.10
-# End-marker quality floors. Below these the marker pair is not trusted for
-# timing; the sweep-correlation fallback is used instead of failing. Only a
-# reversed marker order (identity below 1.0) blocks the fallback outright.
 _MARKER_MIN_AGREEMENT = 0.18
 _MARKER_MIN_IDENTITY_RATIO = 1.02
 
@@ -374,13 +348,6 @@ def is_retryable_timing_failure(
     )
 
 
-#: Substrings that identify an audio-device or stream failure rather than a
-#: measurement-quality failure. Sourced from every ``error.emit`` in
-#: ``SweepWorker._run_inner`` (``dms/audio_engine.py``) plus the device guard in
-#: ``MeasureController.start_next_sweep``. Matched case-insensitively.
-#: Only a device that is gone or lacks the channel is hopeless. A PortAudio
-#: stream error can be transient (a busy exclusive-mode device, a hiccup at
-#: stream start), so it keeps its retry prompt.
 _DEVICE_FAILURE_TOKENS = (
     "device unavailable",
     "not available (device has",
@@ -794,10 +761,6 @@ def find_start_alignment(
     conf_bg = _peak_to_background_confidence(corr_valid, start_idx, exclusion)
     conf_next = _peak_to_nextbest_confidence(corr_valid, start_idx, exclusion)
     peak_corr = float(abs(corr_valid[start_idx]))
-    # Peak-to-background is the gating confidence. Peak-to-next-best is
-    # reported only: a valid sweep with a strong secondary arrival (an echo,
-    # a reflection, a codec re-sync) scores about 1.0 there, identical to
-    # silence, which made the old min(bg, next) value reject good sweeps.
     start_conf = float(conf_bg)
     bluetooth_mode = bool(settings.bluetooth_headphone_mode)
     min_start_conf = float(settings.start_alignment_confidence_min)
@@ -808,11 +771,6 @@ def find_start_alignment(
         rec, layout, settings, start_idx, min_start_conf
     )
 
-    # Hard floor on the correlation coefficient: silence, hum, tones and
-    # unrelated signals sit at 0.04 or below, valid sweeps at 0.39 or above.
-    # In Bluetooth mode a successful start-marker lock is accepted instead,
-    # because codec clock stretch can decorrelate the sweep while the coded
-    # marker still locks.
     peak_corr_min = float(settings.peak_correlation_min)
     if (
         peak_corr_min > 0.0
@@ -838,10 +796,6 @@ def find_start_alignment(
             ),
         )
 
-    # In Bluetooth mode a strong start marker is independent evidence that
-    # the sweep start is right, so a weak sweep correlation alone does not
-    # fail the measurement when the marker lock succeeded. The reported
-    # confidence is never inflated to hide that decision.
     if (
         bluetooth_mode
         and min_start_conf > 0.0
@@ -1062,8 +1016,6 @@ def _bluetooth_sweep_fallback_result(
     if not _fallback_acceptance_ok(fallback_start_result, sweep_rms, snr_db):
         return None
 
-    # The fallback SNR uses marker-aware noise windows; derive the noise floor
-    # from it so the integrity metrics stay comparable with the other paths.
     fallback_noise_rms = sweep_rms / (10.0 ** (snr_db / 20.0)) if 0.0 < snr_db < 120.0 else 0.0
     integrity = compute_sweep_integrity(sweep_rec, fallback_noise_rms)
     _enforce_sweep_integrity(
@@ -1334,9 +1286,6 @@ def find_end_markers(
     ) = chosen
     raw_marker_conf = marker_conf
     if agreement < _MARKER_MIN_AGREEMENT or identity_ratio < _MARKER_MIN_IDENTITY_RATIO:
-        # The pair is not trusted for timing. Zeroing the confidence routes
-        # the caller to the sweep-correlation fallback; the raw value stays
-        # in diagnostics.
         marker_conf = 0.0
     drift_ms = 1000.0 * timing_err / float(layout.fs)
     marker_template_stretch = 0.5 * (float(stretch_1) + float(stretch_2))
@@ -1543,7 +1492,6 @@ def _bluetooth_acceptance(
     start_result: StartAlignmentResult,
     end_result: EndMarkerResult,
 ) -> _BluetoothAcceptance:
-    # Only Bluetooth mode reaches this; standard mode never sees markers.
     end_conf_min = min(float(settings.end_marker_confidence_min), 2.5)
     marker_conf = end_result.marker_confidence
     max_spacing_error_samples = int(round(960.0 * float(layout.fs) / 48000.0))

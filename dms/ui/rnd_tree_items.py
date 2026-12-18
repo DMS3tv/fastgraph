@@ -31,7 +31,6 @@ ROLE_ID = Qt.ItemDataRole.UserRole + 1
 KIND_GROUP = "group"
 KIND_MEASUREMENT = "measurement"
 
-#: Trailing " (3)" count suffix that group rows show after their name.
 GROUP_COUNT_SUFFIX = re.compile(r"\s\(\d+\)$")
 
 
@@ -47,8 +46,6 @@ def measurement_item(measurement: RnDMeasurement) -> QTreeWidgetItem:
     item = QTreeWidgetItem([measurement.name, "", "", "", "", "", ""])
     item.setData(0, ROLE_KIND, KIND_MEASUREMENT)
     item.setData(0, ROLE_ID, measurement.id)
-    # Drops land between rows, never on one: dropping onto an item is what
-    # used to nest a group inside a group and empty it.
     item.setFlags(
         (item.flags() | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled)
         & ~Qt.ItemFlag.ItemIsDropEnabled
@@ -68,10 +65,6 @@ def group_item(group: RnDGroup) -> QTreeWidgetItem:
     item = QTreeWidgetItem([label, "", "", "", "", "", ""])
     item.setData(0, ROLE_KIND, KIND_GROUP)
     item.setData(0, ROLE_ID, group.id)
-    # Dropping a measurement onto a group is the natural way to file it,
-    # so groups stay drop targets. A group dropped onto another group has
-    # no place in the session model; the structure-changed handler moves
-    # its measurements back to the parent level and warns.
     item.setFlags(
         item.flags()
         | Qt.ItemFlag.ItemIsEditable

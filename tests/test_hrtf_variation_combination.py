@@ -49,7 +49,6 @@ def test_independent_combination_adds_variance_in_quadrature(tmp_path: Path) -> 
     np.testing.assert_allclose(out_median - out_p10, _Z_P90 * expected_sigma, atol=1e-9)
     np.testing.assert_allclose(out_p75 - out_median, _Z_P75 * expected_sigma, atol=1e-9)
     np.testing.assert_allclose(out_median - out_p25, _Z_P75 * expected_sigma, atol=1e-9)
-    # Quadrature is narrower than simply adding the two widths.
     assert np.all((out_p90 - out_p10) < 2.0 * _Z_P90 * (1.5 + 2.0))
 
 
@@ -92,7 +91,6 @@ def test_extrema_shift_by_the_median_offset_and_clamp(monkeypatch) -> None:
     hrtf = _extrema_hrtf(monkeypatch)
     freqs = np.array([100.0, 1000.0, 10000.0])
     p10, p25, median, p75, p90 = _normal_band(freqs, 4.0, 1.5)
-    # Wide at the first point, inside the combined P10-P90 at the others.
     p0 = np.array([-10.0, 3.0, 3.0])
     p100 = np.array([20.0, 5.0, 5.0])
 
@@ -105,7 +103,6 @@ def test_extrema_shift_by_the_median_offset_and_clamp(monkeypatch) -> None:
     assert out.p0[0] == shifted_p0[0] and out.p100[0] == shifted_p100[0]
     np.testing.assert_allclose(out.p0[1:], out.p10[1:])
     np.testing.assert_allclose(out.p100[1:], out.p90[1:])
-    # The percentiles are the same with or without the extrema.
     without = hrtf.apply_to_variation(VariationBand(freqs, p10, p25, median, p75, p90))
     for name in ("p10", "p25", "median", "p75", "p90"):
         np.testing.assert_array_equal(getattr(out, name), getattr(without, name))

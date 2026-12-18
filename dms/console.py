@@ -31,7 +31,6 @@ def _redact(value: Any, key: str = "") -> Any:
     if isinstance(value, (list, tuple)):
         return [_redact(item) for item in value]
     if isinstance(value, StrEnum):
-        # Keep reason codes printing as the plain strings they used to be.
         return str(value)
     return value
 
@@ -149,7 +148,6 @@ class ConsoleEventStore(QObject):
                     stream.write(f"# FastGraph diagnostic log | session={self.session_id}\n")
                 stream.write(event.format() + "\n")
         except OSError:
-            # Diagnostics must never interrupt measurement or export work.
             return
 
     def capacity(self) -> int:

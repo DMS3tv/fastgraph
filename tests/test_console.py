@@ -93,9 +93,6 @@ def test_console_help_contains_review_and_export_commands(make_main_window) -> N
     assert "export squiglink" in help_text
 
 
-# --- incremental rendering -------------------------------------------------
-
-
 def _console_widget(qapp, capacity: int = 5000):
     """A ConsoleWidget plus a counter of full document rebuilds.
 
@@ -124,7 +121,6 @@ def test_new_events_append_without_rebuilding_the_document(qapp) -> None:
     store, widget, rebuilds = _console_widget(qapp)
     try:
         store.publish("INFO", "sweep", "first")
-        # The first event introduces a new source, which does force one rebuild.
         rebuilds["count"] = 0
         for index in range(20):
             store.publish("INFO", "sweep", f"event {index}")

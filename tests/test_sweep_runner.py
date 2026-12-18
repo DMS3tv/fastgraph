@@ -95,12 +95,10 @@ def test_start_refuses_while_previous_thread_runs(qapp):
         return FakeSweepWorker()
 
     assert impatient.start(second_factory) is False
-    # Nothing was built and nothing was started.
     assert second_factory_calls == 0
     assert impatient.is_running() is True
     assert calls == [stubborn]
 
-    # The stubborn worker still has to be joined before the test ends.
     assert pump_until(qapp, lambda: not impatient.is_running(), timeout=5.0)
     assert impatient.abort(wait_ms=3000) is True
     qapp.processEvents()
@@ -117,10 +115,9 @@ def test_start_waits_for_previous_thread_then_starts(qapp, runner):
     assert runner.start(lambda: second, sweep="second") is True
     elapsed = time.monotonic() - started_at
 
-    # The first thread was aborted and joined, not left running.
     assert first.abort_requested() is True
     assert first.aborted_early is True
-    assert elapsed < 4.0  # it stopped on abort, not after its 5 s duration
+    assert elapsed < 4.0
     assert second.started.wait(2.0)
     assert second.kwargs == {"sweep": "second"}
     assert pump_until(qapp, lambda: not runner.is_running())
@@ -151,7 +148,6 @@ def test_abort_sets_worker_event_and_waits(qapp, runner):
     assert worker.abort_requested() is True
     assert runner.is_running() is False
     assert idle_seen == [1]
-    # Aborting again with nothing running is a harmless no-op.
     assert runner.abort(wait_ms=10) is True
     assert idle_seen == [1]
 
@@ -209,8 +205,6 @@ def test_signals_stop_after_the_thread_is_released(qapp, runner):
     qapp.processEvents()
     before = len(progress)
 
-    # The worker's C++ object may already be released by the runner, which is
-    # the strongest possible form of "it can no longer reach a listener".
     with contextlib.suppress(RuntimeError):
         worker.progress.emit(0.99)
     qapp.processEvents()

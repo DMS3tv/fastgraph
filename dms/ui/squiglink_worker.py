@@ -28,9 +28,6 @@ from dms.squiglink import (
     upload_export_sftp,
 )
 
-# How long the worker waits for the GUI thread to answer a prompt before
-# giving up. Long enough for a user to read a fingerprint, short enough that a
-# lost dialog cannot pin a thread for the life of the process.
 PROMPT_TIMEOUT_S = 600.0
 
 
@@ -42,13 +39,8 @@ class SquiglinkUploadWorker(QObject):
     """Runs the measurement upload and phone-book merge on a worker thread."""
 
     progress = pyqtSignal(str)
-    # host, port, "sha256:<base64>", key type. Answer with answer_host_key().
     host_key_prompt = pyqtSignal(str, int, str, str)
-    # Emitted once a previously unknown host key is accepted, so the window can
-    # persist the pin: host_id ("host:port"), fingerprint.
     host_key_accepted = pyqtSignal(str, str)
-    # Detail message from the phone-book failure. Answer with
-    # answer_phone_book_fallback("create" | "skip" | "fail").
     phone_book_fallback_needed = pyqtSignal(str)
     finished = pyqtSignal(dict)
     failed = pyqtSignal(str)
@@ -91,12 +83,9 @@ class SquiglinkUploadWorker(QObject):
         self._phone_book_answer = "fail"
         self.accepted_host_key: tuple[str, str] | None = None
 
-    # -- GUI-thread API -------------------------------------------------
-
     def cancel(self) -> None:
         """Ask the worker to stop. Safe to call from the GUI thread."""
         self._abort.set()
-        # Release anything blocked on a prompt so the run() loop can unwind.
         self._host_key_answer = False
         self._host_key_event.set()
         self._phone_book_answer = "fail"
@@ -114,8 +103,6 @@ class SquiglinkUploadWorker(QObject):
         """Deliver "create", "skip" or "fail" to the waiting worker."""
         self._phone_book_answer = str(mode or "fail")
         self._phone_book_event.set()
-
-    # -- worker thread --------------------------------------------------
 
     def _check_abort(self) -> None:
         if self._abort.is_set():

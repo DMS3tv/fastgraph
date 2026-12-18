@@ -7,8 +7,6 @@ on:
       - "cleanup/**"
       - "hardening/**"
   pull_request:
-  # The release workflow calls this file so a build runs only after the same
-  # checks pass on the ref it is about to build.
   workflow_call:
     inputs:
       ref:
@@ -20,16 +18,11 @@ on:
 permissions:
   contents: read
 
-# github.workflow is the caller's name when this runs from the release
-# workflow, so a release never cancels (or is cancelled by) a push run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # Workflow-level env is not inherited by called workflows, so the release
-  # workflow's PYTHON_VERSION is repeated here; keep the two in step.
-  # CI runs the same interpreter as local development (.venv is CPython 3.14).
   PYTHON_VERSION: "3.14"
 
 jobs:
@@ -89,8 +82,6 @@ jobs:
             requirements-dev.txt
             requirements.lock
 
-      # Qt needs the same X/EGL/ALSA libraries to run offscreen that the
-      # packaged app needs to run for real, so this list matches the release build job.
       - name: Install Linux system libraries
         if: runner.os == 'Linux'
         run: |
@@ -104,16 +95,11 @@ jobs:
             libxcb-cursor0 \
             libxkbcommon-x11-0
 
-      # Tests deliberately install the declared ranges rather than
-      # requirements.lock: the lock is what we ship, this is what warns us early
-      # that a floating upstream release is about to break the app.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-dev.txt
 
-      # Runs first so a change to a measured response is the first, clearly
-      # labelled failure. See tests/test_golden_measurement.py to regenerate.
       - name: Golden measurement check
         env:
           QT_QPA_PLATFORM: offscreen

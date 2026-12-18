@@ -73,8 +73,6 @@ if TYPE_CHECKING:
 
 _MEASUREMENT_F_MIN = F_LOW
 _MEASUREMENT_F_MAX = F_HIGH
-#: Harmonic analysis needs a clean recording; below this SNR the distortion
-#: packets are indistinguishable from the noise floor, so nothing is computed.
 _DISTORTION_MIN_SNR_DB = 20.0
 
 
@@ -94,10 +92,7 @@ class _BalanceThread(QThread):
 
 
 class MeasureController(QObject):
-    #: Queue state or kept measurements changed; the window re-enables its
-    #: controls from them.
     state_changed = pyqtSignal()
-    #: The curves to draw changed; True also draws the pending sweep.
     curves_changed = pyqtSignal(bool)
 
     def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
@@ -106,17 +101,11 @@ class MeasureController(QObject):
         self._settings = settings
         self.curves_changed.connect(self._redraw)
         self.queue = MeasurementQueue(max_attempts=MAX_SWEEP_ATTEMPTS)
-        # dB SPL without a calibration falls back to reference mode; the note
-        # is shown once rather than after every sweep.
         self.spl_uncalibrated_warned = False
 
         self.kept_curves: list[tuple[np.ndarray, np.ndarray]] = []
         self.average: tuple[np.ndarray, np.ndarray] | None = None
         self.variation: VariationBand | None = None
-        # Per-capture metadata kept positionally beside the curves, so a saved
-        # session carries the diagnostics, timing and distortion the review
-        # dialog showed. ``kept_pair_meta`` is bookkeeping only: a kept pair
-        # already carries its own per-channel diagnostics.
         self.kept_sweep_meta: list[dict] = []
         self.kept_pair_meta: list[dict] = []
         self.two_channel_pairs: list[TwoChannelCurvePair] = []
@@ -141,9 +130,6 @@ class MeasureController(QObject):
 
         self.sweep_runner = SweepRunner(self)
         self.sweep_runner.idle.connect(self._on_sweep_thread_finished)
-        # Harmonic analysis of the most recently kept sweep. The queue's own
-        # last_distortion is cleared by the reset that follows Keep, so the
-        # overlay would otherwise vanish the moment a sweep is accepted.
         self.kept_distortion: HarmonicAnalysis | None = None
         self.pass_fail_dialog: PassFailDialog | None = None
 
@@ -422,9 +408,6 @@ class MeasureController(QObject):
         if self.queue.state != QueueState.IDLE:
             return
 
-        # The Measure button is disabled in Channel Balance mode, but the
-        # keyboard shortcut, the console and automations reach this method
-        # directly; the guard must live here.
         if self.channel_balance_mode_active() or self.channel_balance_active:
             self._window.show_status(
                 "Start blocked: switch to Frequency Response and stop Channel Balance first."
@@ -680,9 +663,6 @@ class MeasureController(QObject):
                         f_ref=F_REF,
                     )
                 else:
-                    # Absolute levels: the shared 1 kHz anchor would throw the
-                    # calibrated offset away, and the two channels must keep
-                    # their real level difference.
                     first_norm, second_norm = first_mag, mag_db
                 first_ds = downsample_to_log_points(
                     first_freqs,
@@ -793,8 +773,6 @@ class MeasureController(QObject):
             message=message,
             failure_reason=failure_reason,
         )
-        # A device or stream failure is terminal: retrying only repeats it, so
-        # two-channel mode must not offer a pair retry for it.
         retry_complete_pair = bool(
             self.two_channel_enabled
             and self.queue_active()
@@ -853,8 +831,6 @@ class MeasureController(QObject):
             dialog_message = (
                 f"{message}\n\n{format_diagnostics_summary(self.queue.last_diagnostics)}"
             )
-        # Terminal: the queue is over. A full reset clears the counters too, so
-        # no phantom queue survives in the progress bar or the console.
         self.queue.reset()
         self.queue.state = QueueState.IDLE
         self.update_queue_progress()
@@ -956,8 +932,6 @@ class MeasureController(QObject):
             "Measurement rejected",
             extra={"source": "review", "details": {"index": self.queue.index + 1}},
         )
-        # A manual Fail repeats the same index with a fresh retry budget; the
-        # attempts that produced the rejected sweep were not timing failures.
         self.queue.reset(keep_counters=True)
         self.queue.attempts = 0
         self.queue.state = QueueState.QUEUE_RUNNING
@@ -969,7 +943,6 @@ class MeasureController(QObject):
     def cancel_queue(self) -> None:
         self.abort_active_sweep()
         self.close_pass_fail_dialog()
-        # One reset clears the counters and every pending curve or pair.
         self.queue.reset()
         self.queue.state = QueueState.IDLE
         self._window.measure_tab.sweep_progress.setValue(0)
@@ -1065,7 +1038,6 @@ class MeasureController(QObject):
             f_ref=F_REF,
             f_min=_MEASUREMENT_F_MIN,
             f_max=_MEASUREMENT_F_MAX,
-            # In dB SPL the average must keep the absolute level.
             normalize_ref=self.spl_offset_db() is None,
         )
         self.average = (freqs, mag_db)
@@ -1249,10 +1221,6 @@ class MeasureController(QObject):
                     averages[key] = None
             show_variation = self.bottom_view_mode() == "variation"
             if delta_on:
-                # Limitation: two-channel delta view replaces only the *active*
-                # bottom viewport's curve. The other viewports keep showing
-                # their own averages, the pane titles still read "Average", and
-                # the target line and reference layers are single-channel only.
                 active_key = self.active_two_channel_key()
                 delta = self._window.measure_compare.delta_result(
                     averages.get(active_key)
@@ -1275,9 +1243,6 @@ class MeasureController(QObject):
         avg = self.bottom_curve_for_display()
         self.recompute_variation()
 
-        # One graph: sweeps, average and the sweep awaiting pass/fail share a
-        # scale, so the HRTF applied to the average applies to them too. The
-        # pending sweep stays drawn through any redraw until Keep or Fail.
         active_hrtf = self.hrtf if self.is_hrtf_active() else None
         kept = [
             (freqs, active_hrtf.apply(freqs, mag_db) if active_hrtf else mag_db)
@@ -1289,8 +1254,6 @@ class MeasureController(QObject):
 
         bottom_mode = self.bottom_view_mode()
         if delta_on:
-            # The graph shows measurement - target instead of the average, so
-            # the sweeps and the variation band have nothing to describe.
             delta = self._window.measure_compare.delta_result(
                 self.bottom_curve_for_display_and_export()
             )
@@ -1336,8 +1299,6 @@ class MeasureController(QObject):
             return False
 
     def _distortion_overlay_series(self):
-        # During review show the pending sweep's analysis; afterwards keep
-        # showing the most recently kept sweep's.
         analysis = self.queue.last_distortion or self.kept_distortion
         if analysis is None or not self._distortion_overlay_enabled():
             return None, None
@@ -1379,7 +1340,7 @@ class MeasureController(QObject):
                     f_low=_MEASUREMENT_F_MIN,
                     f_high=_MEASUREMENT_F_MAX,
                 )
-            except Exception as exc:  # never fail a sweep over the overlay
+            except Exception as exc:
                 logger.warning(
                     f"Distortion analysis skipped: {exc}", extra={"source": "processing"}
                 )
@@ -1529,8 +1490,6 @@ class MeasureController(QObject):
                 failed.append(f"{Path(path).name}: {exc}")
                 continue
             self.kept_curves.append(curve)
-            # An imported curve carries no sweep of its own, so its metadata
-            # slot stays empty; the lists must still line up one for one.
             self.kept_sweep_meta.append({})
             loaded += 1
 
@@ -1611,8 +1570,6 @@ class MeasureController(QObject):
             self.average = None
             self.variation = None
             self.queue.pending_curve = None
-            # ``clear_all`` resets the comparison layers too, so the loaded
-            # target and references are pushed straight back onto the plot.
             self._window._plots.clear_all()
             self._window.measure_compare.sync_layers()
         self.queue.reset()
@@ -1646,7 +1603,6 @@ class MeasureController(QObject):
             )
             return
 
-        # The overlay described the sweep being undone.
         self.kept_distortion = None
 
         if self.two_channel_enabled:

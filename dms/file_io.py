@@ -56,7 +56,6 @@ def _fsync_directory(directory: Path) -> None:
 def _apply_mode(path: Path, mode: int | None) -> None:
     if mode is None:
         return
-    # Windows and some network filesystems do not implement POSIX modes.
     with contextlib.suppress(OSError, NotImplementedError):
         os.chmod(path, mode)
 
@@ -192,7 +191,6 @@ def load_json_with_backup(path: Path | str) -> tuple[dict | None, str | None]:
     except UnicodeDecodeError as exc:
         return None, _corrupt_message(source, f"file is not valid UTF-8 ({exc.reason})")
     except OSError as exc:
-        # Unreadable but not necessarily damaged; never move it aside.
         return None, f"Could not read {source.name}: {exc}. Using defaults for this session."
 
     try:

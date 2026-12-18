@@ -10,10 +10,6 @@ from urllib.request import urlopen
 from packaging.version import InvalidVersion, Version
 from PyQt6.QtCore import QObject, pyqtSignal
 
-# The feed decides which URL the app hands to the OS browser. Both ends are
-# constrained: the feed itself must be fetched over TLS, and the release link
-# it advertises must point at this project's own GitHub organisation, so a
-# hijacked or mistyped feed cannot steer users to an arbitrary download.
 RELEASE_URL_PREFIX = "https://github.com/DMS3tv/"
 
 

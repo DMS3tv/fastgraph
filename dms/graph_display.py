@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import QGraphicsPixmapItem
 from dms.processing import VariationBand
 from dms.style_tokens import ThemeTokens, tokens_for
 
-#: Frequency axis ticks for the Curator graph and its image export.
 FREQUENCY_TICKS = [
     (20, "20"),
     (50, "50"),
@@ -29,12 +28,9 @@ FREQUENCY_TICKS = [
     (10000, "10k"),
     (20000, "20k"),
 ]
-#: The Measure and R&D plots label fewer frequencies.
 MEASURE_FREQUENCY_TICKS = [
     (freq, label) for freq, label in FREQUENCY_TICKS if freq not in (3000, 8000)
 ]
-#: Emphasised grid lines, frequency -> (r, g, b, alpha, width): the on-screen
-#: Curator graph, and the heavier set its image export draws.
 FREQUENCY_MARKERS = {
     1000: (145, 152, 168, 130, 1.8),
     3000: (145, 152, 168, 85, 1.15),

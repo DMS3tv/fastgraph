@@ -182,7 +182,6 @@ def test_rolloff_raises_confidence_and_keeps_midband_margin() -> None:
 
     assert rolled.start.start_confidence >= full.start.start_confidence
     assert rolled.diagnostics.midband_margin_db > 20.0
-    # The first and last tenths carry little energy, the middle carries most.
     coverage = rolled.diagnostics.coverage_db
     assert max(coverage[3:7]) > coverage[0] + 10.0
     assert max(coverage[3:7]) > coverage[-1] + 10.0

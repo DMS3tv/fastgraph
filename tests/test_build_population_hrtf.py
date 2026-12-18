@@ -79,7 +79,6 @@ def test_canal_sigma_widens_band_and_keeps_order(tmp_path):
     _, wide, _, _ = build(tmp_path / "pop.txt", tmp_path / "canal.txt", 0.1)
     width0 = narrow["p90"] - narrow["p10"]
     width1 = wide["p90"] - wide["p10"]
-    # Canal slope is steepest either side of the 2.5 kHz peak.
     flank = int(np.argmin(np.abs(GRID - 2500.0 * 2**0.35)))
     assert width1[flank] > width0[flank] + 0.5
     assert np.all(width1 >= width0 - 1e-9)

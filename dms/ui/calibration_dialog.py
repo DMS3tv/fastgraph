@@ -20,11 +20,11 @@ from dms.calibration import CalibrationStore
 from dms.ui.modern_button import ModernButton as QPushButton
 
 _REF_SPL_DB = 94.0
-_REF_PASCAL = 20e-6 * (10 ** (_REF_SPL_DB / 20.0))  # ≈ 1.0 Pa
+_REF_PASCAL = 20e-6 * (10 ** (_REF_SPL_DB / 20.0))
 
 
 class CalibrationDialog(QDialog):
-    calibration_done = pyqtSignal(str, float)  # device_name, sensitivity
+    calibration_done = pyqtSignal(str, float)
 
     def __init__(
         self,
@@ -165,7 +165,6 @@ class CalibrationDialog(QDialog):
             return
 
         db_fs = 20.0 * np.log10(avg_rms)
-        # sensitivity: Pa per FS unit
         sensitivity = _REF_PASCAL / avg_rms
         self._sensitivity = sensitivity
         self._bar.setValue(100)

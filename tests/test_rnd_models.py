@@ -120,7 +120,6 @@ def test_rnd_session_reads_older_schema_and_flags_newer_one() -> None:
     assert [item.id for item in loaded.measurements] == ["a"]
     assert loaded.smoothing_fraction == 48
     assert loaded.delta_mode_enabled is False
-    # Reading an older file upgrades it in memory, so a re-save is current.
     assert loaded.schema_version == 1
 
     newer = RnDSession().to_dict() | {"schema_version": 2}

@@ -18,3 +18,10 @@ Only a device that is gone or lacks the channel is hopeless.
 
 **A manual Fail restores the retry budget**, because the attempts that produced
 a rejected sweep were not timing failures.
+
+**Reset is the single clearing boundary.** Sweep-scoped diagnostics are cleared
+before every sweep, including the second stage of a pair; the first channel's
+diagnostics have already been parked in `pending_pair_first_diagnostics`. A
+terminal error fully resets the queue so no phantom counters survive in the
+progress bar or console. Queue effects describe what must happen, while the
+window owns the corresponding dialogs, audio operations, and repainting.

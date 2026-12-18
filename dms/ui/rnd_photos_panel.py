@@ -187,8 +187,6 @@ class RnDPhotosPanel(QWidget):
         dialog = PhotoViewerDialog(entries, index, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        # Captions are applied first: removing one photo must not throw away
-        # the caption the user just typed on another.
         for item, caption in zip(photos, dialog.captions):
             item.caption = caption
         if dialog.remove_requested and dialog.remove_index is not None:

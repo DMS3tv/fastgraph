@@ -22,7 +22,7 @@ Curves = list[tuple[str, np.ndarray, np.ndarray]]
 
 MODES = ("pointer", "draw", "tape", "laser")
 DEFAULT_PEN_COLOR = "#FCBE11"
-SNAP_PX = 14  # tape points snap to a curve only this close on screen
+SNAP_PX = 14
 LASER_FADE_S = 2.0
 _CURSORS = {
     "pointer": Qt.CursorShape.ArrowCursor,
@@ -244,7 +244,7 @@ class AnnotationOverlay(QWidget):
         """Draw ``text`` with its top-left near ``anchor``, kept inside the widget."""
         font = self._font()
         path = QPainterPath()
-        path.setFillRule(Qt.FillRule.WindingFill)  # glyph contours overlap, e.g. "+"
+        path.setFillRule(Qt.FillRule.WindingFill)
         path.addText(0.0, 0.0, font, text)
         box = path.boundingRect()
         x = min(max(4.0, anchor.x()), self.width() - box.width() - 4.0)

@@ -18,3 +18,20 @@ of the failure.
 
 **The device poller's last guard logs rather than raises**: an escaped
 exception on that thread would abort the application.
+
+**PortAudio callbacks do not emit Qt signals.** The callback stores a float;
+a timer on the owning thread emits it. This avoids allocation, locking, and Qt
+event-queue work in the realtime callback. The same rule applies to the
+single- and dual-channel level monitors.
+
+**Polling has a baseline and a safe pause contract.** The first poll establishes
+the baseline because the caller already knows the initial device set. A single
+boolean assignment is safe from the GUI thread, and pausing holds off hotplug
+notification until polling resumes from a fresh baseline. A `QThread` whose C++
+object has already been released is not destroyed again.
+
+**Shutdown joins before teardown.** A live PortAudio duplex stream can crash at
+interpreter exit, and a Squiglink upload must not leave its `QThread` running
+while the window is destroyed. Abort and wait rather than firing and forgetting.
+Diagnostic paths must never turn a failed sweep, measurement, or export into a
+crash.

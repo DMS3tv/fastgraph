@@ -14,8 +14,6 @@ from pathlib import Path
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-# The first argument is a label baked into every file name, so a flag such as
-# --help would silently render all twelve tabs under a misleading suffix.
 if len(sys.argv) > 1 and sys.argv[1].startswith("-"):
     raise SystemExit("usage: render_tabs.py [before|after] [output_dir]")
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else REPO / "build" / "renders"
@@ -75,19 +73,16 @@ window.resize(1400, 900)
 window.show()
 pump(0.5)
 
-# Measure: two kept curves, variation view.
 window.measure.kept_curves = [(freqs, curve(0.0, 1.0)), (freqs, curve(1.5, -1.2))]
 window.measure.recompute_average()
 window.measure_tab.variation_toggle.setChecked(True)
 window.measure.refresh()
 
-# Curator: one synthetic response written as a two-column text file.
 _curator_file = _tmp / "demo.txt"
 np.savetxt(_curator_file, np.column_stack([freqs, 90.0 + curve(0.0, 1.0)]), fmt="%.4f, %.3f")
 window._curator_widget.import_files([str(_curator_file)], show_errors=False)
 
 
-# R&D: one group of two measurements.
 def measurement(mid: str, name: str, mag: np.ndarray) -> RnDMeasurement:
     return RnDMeasurement(
         id=mid,
@@ -143,7 +138,6 @@ for theme in ("dark", "fastgraph95", "dither"):
         window.grab().save(str(path))
         print(path.name)
 
-# Present: two layers, one stroke, one tape snapped between the curves, crosshair on.
 present = PresentWindow(manager, controller)
 present.resize(1600, 1000)
 present.show()

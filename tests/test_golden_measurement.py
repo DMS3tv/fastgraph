@@ -53,7 +53,6 @@ from dms.session import SessionData
 
 REFERENCE = Path(__file__).parent / "golden" / "measurement_reference.txt"
 
-# App defaults (settings_manager), written out so a default change is visible.
 FS = 48000
 SWEEP_S = 2.0
 PRE_SILENCE_S = 0.2
@@ -61,12 +60,9 @@ POST_SILENCE_S = 0.5
 OUTPUT_LEVEL_DB = -6.0
 
 DELAY_SAMPLES = int(round(0.007 * FS))
-# (recording scale dB, peaking gain dB) per sweep.
 SWEEPS = ((0.0, 6.0), (0.4, 5.5), (-0.3, 6.5))
-# Eight incommensurate tones (ratios are powers of e), summing to <= -70 dBFS peak.
 NOISE_FREQS = [23.0 * math.exp(0.9 * k) for k in range(8)]
 NOISE_AMP = 10.0 ** (-70.0 / 20.0) / len(NOISE_FREQS)
-# One unit in the exported sixth decimal, plus float slack for parsed text.
 ATOL_DB = 1e-6 + 1e-12
 
 
@@ -135,12 +131,10 @@ def _measure(sweep: np.ndarray, layout, scale_db: float, peak_db: float):
         layout=layout,
         settings=AlignmentSettings(),
     )
-    # SweepWorker emits the aligned slice followed by the recorded tail.
     recording = alignment.aligned_recording
     tail = alignment.aligned_recording_tail
     if tail is not None and len(tail) > 0:
         recording = np.concatenate([recording, tail])
-    # MeasureController.on_sweep_finished, 1 kHz reference mode.
     freqs, mag_db = compute_frequency_response(
         recording=recording, sweep=sweep, fs=FS, f_low=F_LOW, f_high=F_HIGH
     )
@@ -156,7 +150,6 @@ def _without_date(text: str) -> str:
 
 @pytest.fixture(scope="module")
 def golden(tmp_path_factory):
-    # MeasureController.start_next_sweep scales the sweep by the output level.
     sweep = generate_log_sweep(duration=SWEEP_S, fs=FS, f_low=F_LOW, f_high=F_HIGH)
     sweep = (sweep * 10.0 ** (OUTPUT_LEVEL_DB / 20.0)).astype(np.float32, copy=False)
     layout = build_measurement_layout(
@@ -168,14 +161,12 @@ def golden(tmp_path_factory):
     )
     kept = [_measure(sweep, layout, scale, peak) for scale, peak in SWEEPS]
 
-    # recompute_average, variation_from_curves, bottom_curve_for_display.
     average = compute_rms_average(
         kept, n_points=GRID_POINTS, f_ref=F_REF, f_min=F_LOW, f_max=F_HIGH, normalize_ref=True
     )
     band = percentile_band(kept, grid=average[0], smoothing=DEFAULT_SMOOTHING, hrtf=None)
     displayed = smooth_fractional_octave(*average, fraction=DEFAULT_SMOOTHING)
 
-    # MeasureIO.export_average / export_variation, no HRTF, 1 kHz reference.
     out = tmp_path_factory.mktemp("golden")
     session = SessionData(rig="Golden Rig", brand="DMS", model="Synthetic Reference")
     common = {
@@ -221,7 +212,7 @@ def test_golden_chain_obeys_the_physics(golden) -> None:
     band = golden["band"]
     stacked = np.vstack([band.p0, band.p10, band.p25, band.median, band.p75, band.p90, band.p100])
     assert np.all(np.diff(stacked, axis=0) >= -1e-12)
-    assert float(np.max(band.p100 - band.p0)) > 0.5  # the band is not degenerate
+    assert float(np.max(band.p100 - band.p0)) > 0.5
 
 
 def _sections(text: str) -> dict[str, str]:

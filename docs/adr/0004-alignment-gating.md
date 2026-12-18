@@ -23,3 +23,28 @@ the fallback exists for.
 
 **The reported confidence is never inflated** to hide a fallback decision. The
 raw value stays in diagnostics and the zeroed one routes the caller.
+
+**The settings thresholds have distinct jobs.** Start alignment confidence and
+the middle-band noise margin are both required to reject a recording; either
+alone has valid-measurement counterexamples. SNR below its threshold warns but
+never rejects. The normalized peak-correlation floor is hard and not
+user-configurable, and zero disables the corresponding optional check.
+
+**The recorded tail is separate from the aligned sweep.** The aligned recording
+stays exactly sweep-length; analysis that needs the decay concatenates the
+post-sweep tail. Bluetooth fallback SNR uses marker-aware noise windows so its
+integrity metrics remain comparable with the other paths.
+
+**A reversed marker order is different from a weak marker.** Weak agreement or
+a small identity margin makes the markers unusable for timing and permits the
+sweep-correlation fallback. A reversed order blocks that fallback outright. The
+raw marker confidence remains available in diagnostics when confidence is
+zeroed for routing.
+
+**The fallback thresholds are based on observed failure modes.** Real Bluetooth
+diagnostics have a median SNR around 16 dB, and the former 18 dB floor made the
+fallback unreachable in practice. The deconvolution-free normalized correlation
+is used instead of the old raw time-domain dot product because headphone phase
+response defeats the latter. The confidence values in settings are separated
+from the hard correlation floor so rolloff at the band edges does not make a
+valid headphone measurement unmeasurable.

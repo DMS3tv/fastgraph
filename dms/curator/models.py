@@ -17,8 +17,6 @@ if TYPE_CHECKING:
 CurveKind = Literal["fr", "variation"]
 
 _PERCENTILE_BANDS = ("p10_db", "p25_db", "median_db", "p75_db", "p90_db")
-# Population minimum and maximum: offsets, HRTF and smoothing apply to them,
-# but ``bands()`` stays five-wide.
 _EXTREMA_BANDS = ("p0_db", "p100_db")
 
 
@@ -69,8 +67,6 @@ class LayerState:
     hrtf: HRTFCurve | None = None
     is_combined: bool = False
     source_layer_ids: list[str] = field(default_factory=list)
-    # Snapshot of each source layer's inputs when the combination was built,
-    # so the row can show when a combined layer no longer matches its sources.
     source_signature: dict[str, tuple] = field(default_factory=dict)
     stale: bool = False
 

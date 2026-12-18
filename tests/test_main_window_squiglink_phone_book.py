@@ -164,9 +164,6 @@ def test_ensure_upload_metadata_prompts_and_saves_fields(make_main_window, monke
     assert window._session.channel_side == "R"
 
 
-# --- threaded upload wiring in the window ----------------------------------
-
-
 def _install_worker(monkeypatch, *, upload, sync=None):
     """Force every worker the window builds to use the injected fakes."""
 
@@ -228,7 +225,6 @@ def test_successful_upload_saves_credentials_and_pins_the_host_key(
         "hunter2",
     )
     assert "completed successfully" in shown["information"]
-    # The temporary export is removed once the upload is done.
     assert not local.exists()
 
 

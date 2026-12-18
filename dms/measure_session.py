@@ -50,8 +50,6 @@ from dms.version import __version__ as APP_VERSION
 MEASURE_SESSION_SCHEMA_VERSION = 1
 MEASURE_SESSION_EXTENSION = ".fastgraph-measure.json"
 
-#: Decimals kept when an array is serialized. Six is well below the noise
-#: floor of any real measurement and keeps the JSON small.
 ARRAY_DECIMALS = 6
 
 LEVEL_MODES = ("ref_1khz", "dbspl")
@@ -317,8 +315,6 @@ class MeasureSession:
     schema_version: int = MEASURE_SESSION_SCHEMA_VERSION
     saved_app_version: str = APP_VERSION
     created_at: str = field(default_factory=_now)
-    #: Runtime-only: the file this session was loaded from or last saved to.
-    #: Deliberately not serialized so a session file stays portable.
     source_path: str | None = None
 
     def __post_init__(self) -> None:
@@ -329,8 +325,6 @@ class MeasureSession:
         self.hrtf_name = _optional_str(self.hrtf_name)
         self.hrtf_enabled = bool(self.hrtf_enabled)
         self.notes = str(self.notes or "")
-
-    # -- serialization ---------------------------------------------------
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -358,9 +352,6 @@ class MeasureSession:
                 f"Unsupported Measure session schema version: {version}. "
                 "This session was saved by a newer Fastgraph."
             )
-        # Anything an older file does not carry is filled in with this
-        # version's defaults, so the session is upgraded in memory and a
-        # re-save writes the current schema.
         return cls(
             metadata=SessionData.from_dict(payload.get("metadata")),
             two_channel=bool(payload.get("two_channel", False)),
@@ -376,8 +367,6 @@ class MeasureSession:
             saved_app_version=str(payload.get("saved_app_version") or ""),
             created_at=str(payload.get("created_at") or _now()),
         )
-
-    # -- queries ---------------------------------------------------------
 
     def is_empty(self) -> bool:
         return not self.sweeps and not self.pairs
@@ -414,8 +403,6 @@ class MeasureSession:
         if selection == "channel_2":
             return channel_curves(pairs, 2)
         return combined_pair_curves(pairs, n_points=n_points)
-
-    # -- mutation --------------------------------------------------------
 
     def add_sweep(
         self,
@@ -490,8 +477,6 @@ class MeasureSession:
         )
         self.pairs.append(pair)
         return pair
-
-    # -- construction ----------------------------------------------------
 
     @classmethod
     def from_window_state(

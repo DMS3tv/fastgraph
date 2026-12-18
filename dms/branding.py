@@ -22,18 +22,18 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Brand:
-    label: str  # settings group title
-    short_label: str  # prefix for poster wording in the Curator
+    label: str
+    short_label: str
     tokens: ThemeTokens
     theme_colors: dict[str, str]
-    stylesheet_extra: str  # appended to the standard stylesheet built from the tokens
+    stylesheet_extra: str
     trace_palette: list[str]
-    menu_colors: Callable[[str], list[str]]  # layer colour menu, current colour first
+    menu_colors: Callable[[str], list[str]]
     poster_size: tuple[int, int]
-    poster_defaults: dict[str, str]  # keys: footer1, footer2, legend_bounds, legend_variation
-    draw_poster: Callable[..., list[str]]  # (painter, state, size) -> text warnings
-    export_warnings: Callable[..., list[str]]  # (state, size) -> text warnings
-    font_status: Callable[[], Any]  # .heading_family, .mono_family, .missing_families
+    poster_defaults: dict[str, str]
+    draw_poster: Callable[..., list[str]]
+    export_warnings: Callable[..., list[str]]
+    font_status: Callable[[], Any]
     export_all_replaces_upload: bool = False
     on_settings_load: Callable[[dict[str, Any]], None] | None = None
 

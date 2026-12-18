@@ -15,7 +15,6 @@ def test_settings_theme_options_save_registered_theme(qapp, monkeypatch, tmp_pat
 
     widget._theme_buttons[FASTGRAPH_95].click()
 
-    # The widget only announces the choice; ThemeController saves it.
     assert settings.get("theme") != FASTGRAPH_95
     assert ("theme", FASTGRAPH_95) in received
     assert widget._theme_buttons[FASTGRAPH_95].isChecked()

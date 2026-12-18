@@ -8,10 +8,6 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-# Ubuntu 24.04 renamed several libraries with a "t64" suffix for the 64-bit
-# time_t transition, and every release ships a different libpythonX.Y. Read the
-# release and pick package names that actually exist on this machine, so the
-# same script works on the 22.04 CI runner and on a current desktop.
 RELEASE_ID=""
 RELEASE_VERSION=""
 if [ -r /etc/os-release ]; then
@@ -23,9 +19,9 @@ fi
 
 RELEASE_MAJOR="${RELEASE_VERSION%%.*}"
 if [[ "$RELEASE_MAJOR" =~ ^[0-9]+$ ]] && (( RELEASE_MAJOR < 24 )); then
-    T64=""      # 22.04 and older: libatk1.0-0, libglib2.0-0, libgtk-3-0
+    T64=""
 else
-    T64="t64"   # 24.04 and newer: the same libraries with a t64 suffix
+    T64="t64"
 fi
 
 echo "Detected ${RELEASE_ID:-unknown} ${RELEASE_VERSION:-unknown}; using '${T64:-non-t64}' library names."
@@ -72,8 +68,6 @@ PACKAGES=(
 
 apt-get update
 
-# libpythonX.Y follows the system interpreter: 3.10 on 22.04, 3.12 on 24.04, and
-# so on. Only add it if this release actually packages it.
 PYTHON_MINOR="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
 if [ -n "$PYTHON_MINOR" ] && apt-cache show "libpython${PYTHON_MINOR}" >/dev/null 2>&1; then
     PACKAGES+=("libpython${PYTHON_MINOR}")

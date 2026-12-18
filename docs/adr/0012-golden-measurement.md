@@ -19,3 +19,14 @@ builds on other platforms differ in the final bits.
 Which tick labels survive the collision guard, for example, depends on the
 runner's font metrics, so the test asserts the rule and not a count that would
 only pass on one machine.
+
+**The golden input is intentionally fixed.** App defaults are written out so a
+default change is visible, and eight incommensurate tones with ratios that are
+powers of e sum to no more than -70 dBFS peak. The exported reference covers the
+recording scale and peaking gain per sweep, the aligned slice followed by the
+recorded tail, 1 kHz reference mode, output-level scaling, averaging and
+variation, display selection, and export without HRTF compensation.
+
+**Platform-sensitive tests assert invariants, not font-specific sets.** A
+collision-guard result may differ between runners; the test checks that surviving
+labels keep their positions and scale rather than assuming which labels survive.

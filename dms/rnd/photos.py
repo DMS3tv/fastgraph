@@ -63,14 +63,9 @@ class RnDPhotoStore:
         missing: list[str] = []
         source_dir = attachment_directory(session_path)
         for photo in session_photos(session):
-            # ``file_name`` comes from session JSON, so it is basenamed on every
-            # write path: a crafted "../../secret.jpg" must never escape the
-            # sidecar or the staging directory.
             file_name = Path(photo.file_name).name
             source = source_dir / file_name
             destination = self.root / file_name
-            # A merge can theoretically contain two photos with the same UUID.
-            # Keep both by assigning the incoming photo a fresh managed name.
             if (
                 source.is_file()
                 and destination.is_file()

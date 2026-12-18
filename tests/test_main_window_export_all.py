@@ -219,7 +219,6 @@ def test_export_average_equals_displayed_curve(make_main_window, tmp_path: Path)
     text = output.read_text(encoding="utf-8")
     assert "* Smoothing: 1/48 octave" in text
     rows = _data_rows(output)
-    # The file rounds frequencies to 4 and magnitudes to 6 decimal places.
     np.testing.assert_allclose(rows[:, 0], displayed[0], atol=1e-3)
     np.testing.assert_allclose(rows[:, 1], displayed[1], atol=1e-5)
 

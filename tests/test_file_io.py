@@ -52,7 +52,6 @@ def test_crash_mid_write_leaves_the_original_intact(tmp_path: Path, monkeypatch)
         atomic_write_json(target, {"generation": 2})
 
     assert target.read_text(encoding="utf-8") == original
-    # And the half-written temp file is cleaned up rather than left as litter.
     assert list(tmp_path.glob("*.tmp-*")) == []
 
 

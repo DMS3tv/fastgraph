@@ -102,7 +102,6 @@ def test_unknown_host_key_is_answered_from_the_gui_thread(qapp, tmp_path) -> Non
     prompted: list[tuple] = []
 
     def _upload(**kwargs):
-        # The transport layer would ask here; the fake asks directly.
         assert kwargs["confirm_host_key"]("sftp.squig.link", 2022, "sha256:new", "ssh-ed25519")
 
     worker = _make_worker(tmp_path, upload=_upload)
@@ -190,7 +189,6 @@ def test_cancel_unblocks_a_worker_waiting_on_a_prompt(qapp, tmp_path) -> None:
         raise AssertionError("upload should not proceed after cancel")
 
     worker = _make_worker(tmp_path, upload=_upload, prompt_timeout=30.0)
-    # Nobody answers the prompt; the user hits Cancel on the progress dialog.
     worker.host_key_prompt.connect(lambda *_a: worker.cancel())
 
     harness = _Harness(qapp, worker)

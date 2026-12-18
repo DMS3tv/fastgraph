@@ -1322,12 +1322,16 @@ class MeasureController(QObject):
         self,
         recording: np.ndarray,
         sweep: np.ndarray,
+        *,
+        with_distortion: bool = True,
     ) -> tuple[tuple[np.ndarray, np.ndarray], HarmonicAnalysis | None]:
         """Frequency response plus, when asked for, harmonic distortion.
 
         The distortion pass is strictly optional: any failure inside it is
         logged and dropped, because a distortion overlay must never cost the
-        operator a measurement.
+        operator a measurement. Callers outside Measure pass
+        ``with_distortion=False`` so their sweeps never reach the Measure
+        overlay through ``queue.last_distortion``.
         """
         fs = int(self._settings.get("sample_rate"))
         freqs, mag_db = compute_frequency_response(
@@ -1337,6 +1341,8 @@ class MeasureController(QObject):
             f_low=_MEASUREMENT_F_MIN,
             f_high=_MEASUREMENT_F_MAX,
         )
+        if not with_distortion:
+            return (freqs, mag_db), None
         distortion: HarmonicAnalysis | None = None
         if self.distortion_analysis_allowed():
             try:

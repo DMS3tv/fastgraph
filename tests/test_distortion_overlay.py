@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from dms.processing import HarmonicAnalysis
+from dms.processing import HarmonicAnalysis, generate_log_sweep
 from dms.theme_colors import VALID_THEMES
 from dms.ui.dual_plot_widget import DualPlotWidget, _smooth_distortion_curve
 
@@ -70,6 +70,22 @@ def test_distortion_is_single_channel_and_snr_gated(make_main_window) -> None:
 
     window.measure.queue.last_timing_quality = (1.0, 1.0, 0.0, 19.0)
     assert not window.measure.distortion_analysis_allowed()
+
+
+def test_rnd_sweep_does_not_feed_the_measure_overlay(make_main_window) -> None:
+    window = make_main_window(settings={"measure_distortion_overlay": True})
+    window.measure.queue.last_timing_quality = (1.0, 1.0, 0.0, 40.0)
+    assert window.measure.distortion_analysis_allowed()
+    fs = int(window._settings.get("sample_rate"))
+    sweep = generate_log_sweep(1.0, fs)
+    recording = np.concatenate([sweep, np.zeros(fs // 2)])
+
+    window.rnd._on_rnd_sweep_finished(recording, sweep)
+
+    assert window.measure.queue.pending_curve is not None
+    assert window.measure.queue.last_distortion is None
+    window.measure.refresh()
+    assert window._plots.single._distortion_items == []
 
 
 def test_two_channel_mode_saves_the_switch_checked_state(make_main_window) -> None:

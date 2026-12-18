@@ -25,6 +25,7 @@ non-obvious line survives without every line having to carry a paragraph.
 | [0017](0017-build-and-packaging.md) | Build and packaging constraints | Build and packaging |
 | [0018](0018-comparison-and-eq.md) | Comparison grids and EQ conventions | Comparison and EQ |
 | [0019](0019-tooling-ci.md) | Tooling, CI, and release contracts | Tooling and CI |
+| [0020](0020-audio-backend-refresh.md) | The audio backend refresh has a narrow error contract | Audio |
 
 Substantive inline decisions have been migrated into these records. Tooling
 directives such as shebangs, `noqa`, `pragma`, and type-ignore comments remain

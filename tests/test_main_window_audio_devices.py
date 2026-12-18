@@ -353,6 +353,32 @@ def test_manual_refresh_preserves_valid_device_selection(make_main_window, monke
     assert window._statusbar.currentMessage() == "Audio devices refreshed."
 
 
+def test_manual_refresh_warns_when_backend_refresh_did_not_complete(
+    make_main_window, monkeypatch
+) -> None:
+    """A ``False`` from the refresh contract must reach the status bar."""
+    outputs, inputs = _devices()
+    settings = {
+        "input_device": None,
+        "output_device": None,
+        "input_channel": 1,
+        "windows_advanced_audio_drivers": True,
+    }
+    monkeypatch.setattr("dms.ui.device_controller.is_windows_audio_host", lambda: False)
+    monkeypatch.setattr("dms.ui.device_controller.get_output_devices", lambda: outputs)
+    monkeypatch.setattr("dms.ui.device_controller.get_input_devices", lambda: inputs)
+    monkeypatch.setattr("dms.ui.device_controller.device_channel_count", lambda _device, _kind: 2)
+    monkeypatch.setattr("dms.ui.device_controller.refresh_audio_backend", lambda: False)
+
+    window = _device_window(make_main_window, settings)
+    window.devices.refresh_devices()
+    window.devices.manual_refresh_devices()
+
+    assert window._statusbar.currentMessage() == (
+        "Audio backend refresh did not complete; the device list may be stale."
+    )
+
+
 def test_manual_refresh_falls_back_when_selected_device_disappears(
     make_main_window, monkeypatch
 ) -> None:

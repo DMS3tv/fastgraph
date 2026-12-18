@@ -1,7 +1,9 @@
+import logging
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import sounddevice as sd
 
 from dms import audio_engine
 from dms.measurement_alignment import MeasurementDiagnostics
@@ -89,6 +91,75 @@ def _mock_windows_devices(monkeypatch):
     monkeypatch.setattr(audio_engine.sd, "query_devices", lambda: devices)
     monkeypatch.setattr(audio_engine.sd, "query_hostapis", lambda: hostapis)
     return devices
+
+
+def _stub_private_backend_calls(monkeypatch, terminate_error=None, initialize_error=None):
+    calls = []
+
+    def _terminate():
+        calls.append("terminate")
+        if terminate_error is not None:
+            raise terminate_error
+
+    def _initialize():
+        calls.append("initialize")
+        if initialize_error is not None:
+            raise initialize_error
+
+    monkeypatch.setattr(audio_engine.sd, "_terminate", _terminate)
+    monkeypatch.setattr(audio_engine.sd, "_initialize", _initialize)
+    return calls
+
+
+def test_refresh_audio_backend_terminates_then_initializes(monkeypatch) -> None:
+    calls = _stub_private_backend_calls(monkeypatch)
+
+    assert audio_engine.refresh_audio_backend() is True
+    assert calls == ["terminate", "initialize"]
+
+
+def test_refresh_audio_backend_reports_portaudio_error_without_raising(monkeypatch, caplog) -> None:
+    _stub_private_backend_calls(monkeypatch, terminate_error=sd.PortAudioError("boom"))
+
+    with caplog.at_level(logging.WARNING, logger="dms.audio_engine"):
+        assert audio_engine.refresh_audio_backend() is False
+
+    assert "Audio backend refresh failed" in caplog.text
+    assert "PortAudio error" in caplog.text
+
+
+def test_refresh_audio_backend_reports_failed_reinitialize(monkeypatch, caplog) -> None:
+    """Terminate succeeded but initialize failed: the backend is left terminated.
+
+    The log must say so explicitly at ERROR level, so this ``False`` can never
+    be mistaken for a harmless skip.
+    """
+    _stub_private_backend_calls(monkeypatch, initialize_error=sd.PortAudioError("late"))
+
+    with caplog.at_level(logging.WARNING, logger="dms.audio_engine"):
+        assert audio_engine.refresh_audio_backend() is False
+
+    assert "Audio backend refresh failed" in caplog.text
+    assert "left TERMINATED" in caplog.text
+    failures = [record for record in caplog.records if "refresh failed" in record.getMessage()]
+    assert failures and failures[-1].levelname == "ERROR"
+
+
+def test_refresh_audio_backend_skips_when_private_api_is_gone(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(audio_engine.sd, "_terminate", None)
+    monkeypatch.setattr(audio_engine.sd, "_initialize", None)
+
+    with caplog.at_level(logging.WARNING, logger="dms.audio_engine"):
+        assert audio_engine.refresh_audio_backend() is False
+
+    assert "refresh unavailable" in caplog.text
+
+
+def test_refresh_audio_backend_lets_unexpected_errors_propagate(monkeypatch) -> None:
+    _stub_private_backend_calls(monkeypatch, initialize_error=RuntimeError("bug"))
+
+    with pytest.raises(RuntimeError, match="bug"):
+        audio_engine.refresh_audio_backend()
 
 
 def test_duplicate_windows_device_names_get_distinct_labels(monkeypatch) -> None:

@@ -27,7 +27,11 @@ from dms.graph_display import (
 from dms.processing import VariationBand
 from dms.style_tokens import tokens_for
 from dms.theme_colors import colors_for, ensure_graph_color, normalize_theme
-from dms.ui.dual_plot_widget import DualPlotWidget, _configure_plot_widget
+from dms.ui.dual_plot_widget import (
+    _DELTA_Y_LIMIT_DB,
+    DualPlotWidget,
+    _configure_plot_widget,
+)
 from dms.ui.modern_spinbox import ModernDoubleSpinBox
 from dms.ui.rounded_viewport import RoundedViewportFrame
 
@@ -125,9 +129,27 @@ class _PlotPane(QWidget):
         brand_mode: bool,
         title: str,
         accent: str | None = None,
+        delta: bool = False,
     ) -> None:
         self.clear()
         self.plot.setTitle(title)
+        view_box = self.plot.getViewBox()
+        if delta:
+            # Same delta geometry as the single-channel bottom plot (ADR 0006):
+            # no response aspect lock, pinned to +/-12 dB around a zero line.
+            view_box.setAspectLocked(lock=False)
+            self._items.append(
+                self.plot.addItem(
+                    pg.InfiniteLine(
+                        pos=0.0,
+                        angle=0,
+                        pen=pg.mkPen(color=(150, 150, 150), width=1.0),
+                    )
+                )
+            )
+            self.plot.setYRange(-_DELTA_Y_LIMIT_DB, _DELTA_Y_LIMIT_DB, padding=0)
+        else:
+            view_box.setAspectLocked(lock=True, ratio=25.0)
         colors = colors_for(theme, brand_mode=brand_mode)
         tokens = tokens_for(theme, brand_mode=brand_mode)
         base = accent or (tokens.trace_palette[0] if tokens.trace_palette else "#FCBE11")
@@ -152,14 +174,16 @@ class _PlotPane(QWidget):
                     extrema_brush=extrema,
                 )
             )
-            _auto_center(self.plot, [(band.freqs, band.p10), (band.freqs, band.p90)])
+            if not delta:
+                _auto_center(self.plot, [(band.freqs, band.p10), (band.freqs, band.p90)])
         elif curve is not None:
             freqs, values = curve
             if tokens.retro_graph and not brand_mode:
                 freqs, values = retro_step_series(freqs, values)
             pen = stipple_trace_pen(pg.mkPen(display_color, width=2.0), 0, tokens)
             self._items.append(self.plot.plot(freqs, values, pen=pen))
-            _auto_center(self.plot, [curve])
+            if not delta:
+                _auto_center(self.plot, [curve])
 
 
 class TwoChannelMeasureWidget(QWidget):
@@ -362,16 +386,32 @@ class TwoChannelMeasureWidget(QWidget):
         averages: dict[str, Curve | None],
         variations: dict[str, VariationBand | None],
         show_variation: bool,
+        delta: bool = False,
     ) -> None:
         self._top_1.draw_curves(top_channel_1, theme=self._theme, brand_mode=self._brand_mode)
         self._top_2.draw_curves(top_channel_2, theme=self._theme, brand_mode=self._brand_mode)
+        if delta:
+            combined_title = "Combined Delta — BOTH"
+            channel_1_title = "Channel 1 Delta — L"
+            channel_2_title = "Channel 2 Delta — R"
+        else:
+            combined_title = (
+                "Combined Variation — BOTH" if show_variation else "Combined Average — BOTH"
+            )
+            channel_1_title = (
+                "Channel 1 Variation — L" if show_variation else "Channel 1 Average — L"
+            )
+            channel_2_title = (
+                "Channel 2 Variation — R" if show_variation else "Channel 2 Average — R"
+            )
         self._combined.draw_result(
             averages.get("combined"),
             variations.get("combined"),
             show_variation=show_variation,
             theme=self._theme,
             brand_mode=self._brand_mode,
-            title="Combined Variation — BOTH" if show_variation else "Combined Average — BOTH",
+            title=combined_title,
+            delta=delta,
         )
         self._bottom_1.draw_result(
             averages.get("channel_1"),
@@ -379,7 +419,8 @@ class TwoChannelMeasureWidget(QWidget):
             show_variation=show_variation,
             theme=self._theme,
             brand_mode=self._brand_mode,
-            title="Channel 1 Variation — L" if show_variation else "Channel 1 Average — L",
+            title=channel_1_title,
+            delta=delta,
         )
         self._bottom_2.draw_result(
             averages.get("channel_2"),
@@ -387,7 +428,8 @@ class TwoChannelMeasureWidget(QWidget):
             show_variation=show_variation,
             theme=self._theme,
             brand_mode=self._brand_mode,
-            title="Channel 2 Variation — R" if show_variation else "Channel 2 Average — R",
+            title=channel_2_title,
+            delta=delta,
         )
 
     def update_scope(

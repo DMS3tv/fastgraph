@@ -23,8 +23,6 @@ _OBJECT_ROLES = {
     "btn_feedback": "ghost",
     "btn_start": "primary",
     "btn_cancel": "warning",
-    "btn_export": "primary",
-    "exportButton": "primary",
 }
 
 
@@ -83,7 +81,7 @@ class ModernButton(QPushButton):
             return "warning"
         if label.startswith(("keep", "accept", "save", "upload", "update")):
             return "positive"
-        if label.startswith(("export", "run", "measure", "capture")):
+        if label.startswith(("run", "measure", "capture")):
             return "primary"
         return "default"
 
@@ -194,10 +192,11 @@ class ModernButton(QPushButton):
 
         if role == "primary":
             accent = QColor(tokens.accent)
-            shift_target = QColor("#000000") if light else QColor("#FFFFFF")
-            fill = mix_colors(accent, shift_target, 0.10 * hover + 0.14 * press)
+            shift_target = QColor("#000000")
+            fill = mix_colors(accent, shift_target, 0.12 * hover + 0.18 * press)
             border = fill
-            text = QColor("#FFFFFF")
+            luminance = 0.2126 * fill.redF() + 0.7152 * fill.greenF() + 0.0722 * fill.blueF()
+            text = QColor("#141414" if luminance > 0.42 else "#FFFFFF")
             return fill, border, text
 
         if role in {"positive", "danger", "warning"}:

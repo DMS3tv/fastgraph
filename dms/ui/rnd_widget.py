@@ -870,6 +870,7 @@ class RnDWidget(QWidget):
 
     def _build_measurements_box(self) -> QGroupBox:
         data_box = QGroupBox("Measurements")
+        self._data_box = data_box
         data_layout = QVBoxLayout(data_box)
         self._tree = rnd_tree_items.RnDTree()
         self._tree.setHeaderLabels(
@@ -963,7 +964,7 @@ class RnDWidget(QWidget):
 
     def _apply_accent_stylesheets(self) -> None:
         self._tree.setStyleSheet("")
-        self._export_btn.setRole("primary")
+        self._export_btn.setRole("default")
 
     def _build_footer_controls(self) -> QWidget:
         footer = QWidget()
@@ -1631,8 +1632,17 @@ class RnDWidget(QWidget):
         self._tree.setColumnHidden(2, True)
         self._tree.setColumnHidden(4, True)
         self._tree.setColumnHidden(6, True)
-        for column, width in {1: 42, 3: 36, 5: 80}.items():
+        for column, width in {1: 56, 3: 46, 5: 86}.items():
             self._tree.setColumnWidth(column, width)
+        self._data_box.setTitle("")
+        self._data_box.setProperty("sidebarSection", True)
+        if self._data_box.layout() is not None:
+            self._data_box.layout().setContentsMargins(0, 0, 0, 0)
+            self._data_box.layout().setSpacing(6)
+        self._notes_content.setProperty("sidebarSection", True)
+        if self._notes_content.layout() is not None:
+            self._notes_content.layout().setContentsMargins(0, 4, 0, 0)
+            self._notes_content.layout().setSpacing(6)
         self._new_group_btn.setText("+ Group")
         self._up_btn.setText("↑")
         self._up_btn.setFixedWidth(34)
@@ -1640,6 +1650,9 @@ class RnDWidget(QWidget):
         self._down_btn.setText("↓")
         self._down_btn.setFixedWidth(34)
         self._down_btn.setToolTip("Move selected item down")
+        self._sidebar_panel.setProperty("layoutRole", "transparent")
+        self._sidebar_layout.setContentsMargins(8, 8, 8, 8)
+        self._sidebar_layout.setSpacing(8)
         self._sidebar_panel.setMinimumWidth(330)
         if not getattr(self, "_sidebar_footer_added", False):
             self._sidebar_footer_added = True

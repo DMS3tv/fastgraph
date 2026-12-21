@@ -74,12 +74,15 @@ def test_rnd_toolbar_uses_compact_stacked_rows(qapp, make_main_window) -> None:
     qapp.processEvents()
 
     assert window.measure_tab.sidebar_container.isVisible()
-    window.measure_tab.sidebar_toggle_btn.click()
+    assert not window.measure_tab.sidebar_rail.isVisible()
+    window.measure_tab.sidebar_collapse_btn.click()
     qapp.processEvents()
     assert not window.measure_tab.sidebar_container.isVisible()
-    window.measure_tab.sidebar_toggle_btn.click()
+    assert window.measure_tab.sidebar_rail.isVisible()
+    window.measure_tab.sidebar_rail.expand_btn.click()
     qapp.processEvents()
     assert window.measure_tab.sidebar_container.isVisible()
+    assert not window.measure_tab.sidebar_rail.isVisible()
 
 
 def test_rnd_group_variation_follows_group_viewport_visibility(make_main_window) -> None:

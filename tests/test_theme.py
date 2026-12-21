@@ -42,8 +42,8 @@ def test_trace_palettes_have_contrast_and_distinct_entries() -> None:
 
 
 def test_status_accent_colors_use_crisp_primary_accents() -> None:
-    assert _status_accent_colors(LIGHT_TOKENS)["start"][0] == "#1A5CFF"
-    assert _status_accent_colors(DARK_TOKENS)["start"][0] == "#3B7BFF"
+    assert _status_accent_colors(LIGHT_TOKENS)["start"][0] == "#147354"
+    assert _status_accent_colors(DARK_TOKENS)["start"][0] == "#1A825F"
 
 
 def test_graph_colors_are_adjusted_for_light_and_dark_backgrounds() -> None:

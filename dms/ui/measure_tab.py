@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, Qt
+from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFormLayout,
     QFrame,
@@ -44,6 +46,7 @@ from dms.processing import (
     gate_from_geometry,
     gate_ms_to_cutoff_hz,
 )
+from dms.style_tokens import mode_tokens
 from dms.ui.level_meter import LevelMeterWidget
 from dms.ui.measure_controls import _MeasureSubmodeControl, _ResponsiveQueueBar
 from dms.ui.modern_button import ModernButton as QPushButton
@@ -60,6 +63,49 @@ if TYPE_CHECKING:
     from dms.ui.main_window import MainWindow
 
 
+class _CollapsedSidebarRail(QFrame):
+    """Slim vertical rail shown when the Measurements sidebar is collapsed."""
+
+    expand_requested = pyqtSignal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("measure_sidebar_rail")
+        self.setProperty("surfaceLevel", "panel")
+        self.setFixedWidth(34)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Expand Measurements sidebar (L)")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 6, 4, 8)
+        layout.setSpacing(8)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+
+        self.expand_btn = QPushButton("»")
+        self.expand_btn.setFixedSize(26, 26)
+        self.expand_btn.setToolTip("Expand Measurements sidebar (L)")
+        self.expand_btn.clicked.connect(self.expand_requested.emit)
+        layout.addWidget(self.expand_btn)
+        layout.addStretch(1)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.expand_requested.emit()
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        app = QApplication.instance()
+        tokens = mode_tokens(app.property("fastgraphVisualMode") if app is not None else "light")
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        painter.setPen(QColor(tokens.muted))
+        painter.translate(self.width() / 2.0 + 4.0, 96.0)
+        painter.rotate(-90.0)
+        painter.drawText(-72, 0, "Measurements")
+        painter.end()
+
+
 class MeasureTab(QWidget):
     def __init__(self, window: MainWindow, settings: SettingsManager) -> None:
         super().__init__()
@@ -68,20 +114,46 @@ class MeasureTab(QWidget):
         self._build_inputs_overlay()
 
         root = QHBoxLayout(self)
-        root.setContentsMargins(10, 8, 10, 8)
-        root.setSpacing(8)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        self.sidebar_rail = _CollapsedSidebarRail()
+        self.sidebar_rail.expand_requested.connect(lambda: self.set_sidebar_visible(True))
+        self.sidebar_rail.setVisible(False)
+        root.addWidget(self.sidebar_rail)
 
         self.workspace_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.workspace_splitter.setChildrenCollapsible(True)
+        self.workspace_splitter.setHandleWidth(1)
 
         self.sidebar_container = QWidget()
         self.sidebar_container.setObjectName("measure_sidebar_container")
-        self.sidebar_container.setProperty("layoutRole", "transparent")
         self.sidebar_container.setMinimumWidth(340)
         self.sidebar_container.setMaximumWidth(540)
         self._sidebar_container_layout = QVBoxLayout(self.sidebar_container)
         self._sidebar_container_layout.setContentsMargins(0, 0, 0, 0)
         self._sidebar_container_layout.setSpacing(0)
+
+        sidebar_header = QHBoxLayout()
+        sidebar_header.setContentsMargins(10, 6, 8, 6)
+        sidebar_header.setSpacing(6)
+        sidebar_title = QLabel("Measurements")
+        sidebar_title.setProperty("tone", "muted")
+        sidebar_header.addWidget(sidebar_title, 1)
+        self.sidebar_collapse_btn = QPushButton("«")
+        self.sidebar_collapse_btn.setFixedSize(26, 26)
+        self.sidebar_collapse_btn.setToolTip("Collapse Measurements sidebar (L)")
+        self.sidebar_collapse_btn.clicked.connect(lambda: self.set_sidebar_visible(False))
+        sidebar_header.addWidget(self.sidebar_collapse_btn)
+        self._sidebar_header_widget = QWidget()
+        self._sidebar_header_widget.setObjectName("measure_sidebar_header")
+        self._sidebar_header_widget.setLayout(sidebar_header)
+        self._sidebar_container_layout.addWidget(self._sidebar_header_widget, 0)
+
+        self._sidebar_body_layout = QVBoxLayout()
+        self._sidebar_body_layout.setContentsMargins(0, 0, 0, 0)
+        self._sidebar_body_layout.setSpacing(0)
+        self._sidebar_container_layout.addLayout(self._sidebar_body_layout, 1)
         self.workspace_splitter.addWidget(self.sidebar_container)
 
         plots = window._plots
@@ -97,19 +169,16 @@ class MeasureTab(QWidget):
         root.addWidget(self.workspace_splitter, 1)
 
     def set_sidebar_widget(self, widget: QWidget) -> None:
-        while self._sidebar_container_layout.count():
-            item = self._sidebar_container_layout.takeAt(0)
+        while self._sidebar_body_layout.count():
+            item = self._sidebar_body_layout.takeAt(0)
             if item.widget() is not None:
                 item.widget().setParent(None)
-        self._sidebar_container_layout.addWidget(widget, 1)
+        self._sidebar_body_layout.addWidget(widget, 1)
 
     def set_sidebar_visible(self, visible: bool) -> None:
         visible = bool(visible)
         self.sidebar_container.setVisible(visible)
-        if hasattr(self, "sidebar_toggle_btn"):
-            self.sidebar_toggle_btn.blockSignals(True)
-            self.sidebar_toggle_btn.setChecked(visible)
-            self.sidebar_toggle_btn.blockSignals(False)
+        self.sidebar_rail.setVisible(not visible)
 
     def _build_inputs_overlay(self) -> None:
         overlay = QFrame(self._window._tabs)
@@ -207,13 +276,6 @@ class MeasureTab(QWidget):
         outer.addWidget(primary_widget)
         outer.addWidget(progress_widget)
 
-        self.sidebar_toggle_btn = QPushButton("List")
-        self.sidebar_toggle_btn.setCheckable(True)
-        self.sidebar_toggle_btn.setChecked(True)
-        self.sidebar_toggle_btn.setToolTip("Show or hide the Measurements, Groups & Notes sidebar")
-        self.sidebar_toggle_btn.toggled.connect(self.set_sidebar_visible)
-        primary.addWidget(self.sidebar_toggle_btn)
-
         self.start_queue_btn = QPushButton("Measure")
         self.start_queue_btn.setObjectName("btn_start")
         self.start_queue_btn.clicked.connect(self._window.measure.start_queue)
@@ -244,8 +306,8 @@ class MeasureTab(QWidget):
         self.measure_submode_control.setVisible(self._window.measure.two_channel_enabled)
         primary.addWidget(self.measure_submode_control)
 
-        self._add_queue_count_and_level(primary)
         primary.addStretch(1)
+        self._add_queue_count_and_level(primary)
 
         self._add_queue_progress(progress)
 

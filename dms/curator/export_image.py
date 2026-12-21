@@ -24,7 +24,7 @@ from dms.theme_colors import ensure_graph_color, normalize_theme
 
 FREQ_MIN = 20.0
 FREQ_MAX = 20000.0
-ACCENT_COLOR = "#FCBE11"
+ACCENT_COLOR = "#1A825F"
 PLOT_INSET_LEFT = 14.0
 PLOT_INSET_TOP = 14.0
 PLOT_INSET_RIGHT = 36.0
@@ -179,10 +179,10 @@ def _draw_poster(
         accent = QColor(tokens.accent)
         muted = QColor(tokens.plot_fg)
     else:
-        fg = QColor(tokens.text if classic else ("#20252d" if light_background else "#f2f5f4"))
-        accent = QColor(ACCENT_COLOR)
+        fg = QColor(tokens.text if classic else ("#141414" if light_background else "#EDEDED"))
+        accent = QColor("#147354" if light_background else "#38C18B")
         muted = QColor(
-            tokens.plot_fg if classic else ("#5f6977" if light_background else "#8f98a8")
+            tokens.plot_fg if classic else ("#565656" if light_background else "#929292")
         )
 
     if classic:
@@ -196,9 +196,8 @@ def _draw_poster(
         painter.fillRect(QRectF(0, 0, width, height), QColor(tokens.background))
         _draw_dither_masthead(painter, text, width, tokens, style)
     else:
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(bg).lighter(118))
-        painter.drawRect(QRectF(0, 0, width, 96))
+        painter.setPen(QPen(QColor("#D5D5D2" if light_background else "#2A2A2A"), 1))
+        painter.drawLine(QPointF(0, 124), QPointF(width, 124))
 
     if not dither:
         title_color = QColor(tokens.text if tokens.dark_bevel else "#FFFFFF") if classic else fg
@@ -220,7 +219,7 @@ def _draw_poster(
         )
         painter.setFont(
             style.font(
-                tokens.typography.ui_family if classic else "Arial",
+                tokens.typography.ui_family,
                 18 if classic else 20,
             )
         )
@@ -238,9 +237,10 @@ def _draw_poster(
         painter.setBrush(QColor(tokens.plot_bg))
         painter.drawRoundedRect(graph_rect, 12, 12)
     else:
-        painter.setBrush(QColor(bg).lighter(108))
-        painter.setPen(QPen(QColor("#313846"), 2))
-        painter.drawRoundedRect(graph_rect, 4, 4)
+        plot_fill = QColor("#FAFAFA") if light_background and bg == QColor("#FFFFFF") else bg
+        painter.setBrush(plot_fill)
+        painter.setPen(QPen(QColor("#D5D5D2" if light_background else "#2A2A2A"), 1))
+        painter.drawRect(graph_rect)
 
     frame_rect = graph_rect.adjusted(
         PLOT_INSET_LEFT,
@@ -339,7 +339,7 @@ def _draw_footer(
         painter.fillRect(footer_rect, QColor(tokens.control))
         _draw_classic_bevel(painter, footer_rect, tokens, recessed=True)
     footer = "    ".join(item for item in (text.hrtf_note.strip(), text.notes.strip()) if item)
-    footer_family = tokens.typography.ui_family if classic else "Arial"
+    footer_family = tokens.typography.ui_family
     default_size = float(17 if classic else 18)
     footer_size = default_size * style.text_size
     footer_font = style.exact_font(footer_family, footer_size)
@@ -350,7 +350,7 @@ def _draw_footer(
         footer_font = style.exact_font(footer_family, footer_size)
     painter.setFont(footer_font)
     painter.setPen(
-        QColor(tokens.text) if classic else QColor("#3f4854" if light_background else "#cfd6df")
+        QColor(tokens.text) if classic else QColor("#565656" if light_background else "#B0B0B0")
     )
     painter.drawText(
         footer_rect.adjusted(14 if classic else 0, 0, -14 if classic else 0, 0),
@@ -541,7 +541,9 @@ def _draw_legend(
         if classic_tokens is not None
         else surface_tokens.typography.ui_family
         if surface_tokens is not None
-        else "Arial",
+        else trace_tokens.typography.ui_family
+        if trace_tokens is not None
+        else "Inter",
         15,
     )
     painter.setFont(font)
@@ -569,17 +571,22 @@ def _draw_legend(
         painter.setBrush(QColor(surface_tokens.panel))
         painter.drawRoundedRect(box, style.text_space(8.0), style.text_space(8.0))
     else:
-        painter.setPen(QPen(QColor(95, 105, 120, 170), 1))
-        painter.setBrush(
-            QColor(245, 247, 250, 225) if light_background else QColor(20, 23, 29, 220)
+        painter.setPen(
+            QPen(
+                QColor(213, 213, 210, 220) if light_background else QColor(46, 46, 46, 220),
+                1,
+            )
         )
-        painter.drawRoundedRect(box, style.text_space(6.0), style.text_space(6.0))
+        painter.setBrush(
+            QColor(250, 250, 250, 238) if light_background else QColor(22, 22, 22, 232)
+        )
+        painter.drawRoundedRect(box, style.text_space(2.0), style.text_space(2.0))
     text_color = QColor(
         classic_tokens.text
         if classic_tokens is not None
         else surface_tokens.text
         if surface_tokens is not None
-        else ("#20252d" if light_background else "#f2f5f4")
+        else ("#141414" if light_background else "#EDEDED")
     )
     for index, (layer, _curve) in enumerate(shown):
         column = index // 8

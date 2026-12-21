@@ -174,7 +174,7 @@ def test_existing_export_themes_are_modern_non_retro() -> None:
 
 
 def test_export_uses_gold_accent_constant() -> None:
-    assert ACCENT_COLOR == "#FCBE11"
+    assert ACCENT_COLOR == "#1A825F"
 
 
 def _poster_plot_rect(state: GraphState, size: tuple[int, int]) -> QRectF:

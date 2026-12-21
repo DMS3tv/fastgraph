@@ -119,7 +119,7 @@ def test_plot_theme_change_preserves_curves(qapp) -> None:
     assert all(item.opts["antialias"] is True for item in widget._sweep_items)
     np.testing.assert_array_equal(widget._sweep_items[0].xData, curve[0])
     np.testing.assert_array_equal(widget._sweep_items[0].yData, curve[1])
-    assert widget._bot_plot.backgroundBrush().color().name() == "#13161b"
+    assert widget._bot_plot.backgroundBrush().color().name() == "#0e0e0e"
 
 
 def test_sweeps_average_and_pending_share_one_graph(qapp) -> None:

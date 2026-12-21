@@ -81,7 +81,9 @@ def test_measure_queue_bar_replaces_sidebar_and_wraps_progress(make_main_window)
     window = _curator_window(make_main_window)
     measure = window._tabs.widget(0)
 
-    assert measure.layout().count() == 1
+    assert measure.layout().count() == 2
+    assert measure.layout().itemAt(0).widget() is window.measure_tab.sidebar_rail
+    assert measure.layout().itemAt(1).widget() is window.measure_tab.workspace_splitter
     assert window._plots._header_widget.objectName() == "measure_queue_bar"
     assert window.measure_tab.queue_primary_layout.indexOf(window.measure_tab.start_queue_btn) >= 0
     assert window.measure_tab.start_queue_btn.text() == "Measure"

@@ -18,11 +18,11 @@ from dms.ui.rounded_viewport import RoundedViewportFrame
 
 def test_style_tokens_define_the_precision_scale() -> None:
     geometry = DARK_TOKENS.geometry
-    assert geometry.radius_micro == 4
-    assert geometry.radius_field == 6
-    assert geometry.radius_tab == 6
-    assert geometry.radius_button == 6
-    assert geometry.radius_surface == 8
+    assert geometry.radius_micro == 2
+    assert geometry.radius_field == 3
+    assert geometry.radius_tab == 3
+    assert geometry.radius_button == 3
+    assert geometry.radius_surface == 0
     assert (
         geometry.spacing_xs,
         geometry.spacing_sm,
@@ -41,7 +41,7 @@ def test_theme_definitions_are_light_and_dark() -> None:
     assert tokens_for(DARK) is DARK_TOKENS
     assert tokens_for(DARK, brand_mode=True) is DARK_TOKENS
     assert LIGHT_TOKENS.viewport == "#FFFFFF"
-    assert DARK_TOKENS.background == "#111317"
+    assert DARK_TOKENS.background == "#111111"
 
 
 def test_modern_button_roles_and_hover_press_transitions(qapp) -> None:

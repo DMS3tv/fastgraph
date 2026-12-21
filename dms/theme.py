@@ -34,18 +34,18 @@ def _status_accent_colors(tokens: ThemeTokens) -> dict[str, tuple[str, str, str]
     """(background, hover, text) triples for semantic status buttons."""
     if tokens.name == LIGHT:
         return {
-            "keep": ("#E4F5EA", "#D2ECD9", "#116634"),
-            "fail": ("#FCE8E8", "#F7D6D6", "#B42323"),
-            "start": ("#1A5CFF", "#144AD6", "#FFFFFF"),
-            "cancel": ("#FEF3E2", "#FBE4C2", "#9A5B00"),
-            "amber": ("#1A5CFF", "#144AD6", "#FFFFFF"),
+            "keep": ("#E6F4EC", "#D4EBDE", "#146336"),
+            "fail": ("#FBEAEA", "#F6D7D7", "#B02525"),
+            "start": ("#147354", "#0F5E44", "#FFFFFF"),
+            "cancel": ("#FDF3E3", "#FAE5C4", "#8F5300"),
+            "amber": ("#FFFFFF", "#EAEAE8", "#141414"),
         }
     return {
-        "keep": ("#173826", "#1F4B33", "#6BE09E"),
-        "fail": ("#3D1E22", "#50262B", "#FF8585"),
-        "start": ("#3B7BFF", "#538CFF", "#FFFFFF"),
-        "cancel": ("#3B2D18", "#4D3B1F", "#F2BD66"),
-        "amber": ("#3B7BFF", "#538CFF", "#FFFFFF"),
+        "keep": ("#193024", "#214030", "#72DEA0"),
+        "fail": ("#381E1E", "#4A2727", "#FF8F8F"),
+        "start": ("#1A825F", "#156F50", "#FFFFFF"),
+        "cancel": ("#362A18", "#473720", "#F2C06B"),
+        "amber": ("#232323", "#2D2D2D", "#EDEDED"),
     }
 
 
@@ -106,7 +106,7 @@ def _stylesheet_body(
     amber_bg, amber_hover, amber_text = status["amber"]
     geometry = visual_tokens.geometry
     typography = visual_tokens.typography
-    segment_checked_text = "#FFFFFF" if visual_tokens.name == LIGHT else "#FFFFFF"
+    segment_checked_text = "#FFFFFF"
     return _load_stylesheet(
         "base.qss",
         {

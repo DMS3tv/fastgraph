@@ -8,6 +8,13 @@
   Delta panes use the same pinned ±12 dB window as the single-channel delta
   view and take priority over the Variation band. Exported averages keep
   carrying the raw measurement, as before.
+- **Crossed two-channel routing detection & Swap L/R inputs.** Two-channel
+  measurement now records both ear inputs on every stage and checks the
+  routing. A sweep heard on the wrong input (headphone on backwards or ear
+  inputs swapped) is reported once as crossed channels instead of a generic
+  "no sweep detected" with three pair retries, and loud crosstalk can no longer
+  pass as a valid measurement. A new **Swap L/R inputs** option in the Inputs
+  panel fixes swapped inputs, and every sweep start logs the selected devices.
 
 ## [0.6.0] - 2026-12-20
 

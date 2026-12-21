@@ -422,6 +422,7 @@ class RnDWidget(QWidget):
     input_channel_changed = pyqtSignal(int)
     notes_expanded_changed = pyqtSignal(bool)
     splitter_ratio_changed = pyqtSignal(float)
+    overlay_changed = pyqtSignal()
 
     def __init__(
         self,
@@ -663,8 +664,10 @@ class RnDWidget(QWidget):
         panel = DitherSurface()
         panel.setObjectName("controlPanel")
         panel.setProperty("surfaceLevel", "panel")
-        panel.setMinimumWidth(360)
+        panel.setMinimumWidth(310)
+        self._sidebar_panel = panel
         panel_layout = QVBoxLayout(panel)
+        self._sidebar_layout = panel_layout
         panel_layout.setContentsMargins(8, 8, 8, 8)
         panel_layout.setSpacing(8)
         splitter.addWidget(panel)
@@ -1524,6 +1527,66 @@ class RnDWidget(QWidget):
             self.set_status(f"Ready - Var needs 2 measurements: {groups}")
         elif self._status_label.text().startswith("Ready - "):
             self.set_status("Ready")
+        self.overlay_changed.emit()
+
+    def configure_for_sidebar(self) -> QWidget:
+        """Adapt the measurements/notes panel for embedding as Measure's left sidebar."""
+        self._tree.setHeaderLabels(["Name", "Show", "View 2", "Var", "★", "Offset", "HRTF"])
+        self._tree.setColumnHidden(2, True)
+        self._tree.setColumnHidden(4, True)
+        self._tree.setColumnHidden(6, True)
+        for column, width in {1: 42, 3: 36, 5: 80}.items():
+            self._tree.setColumnWidth(column, width)
+        self._new_group_btn.setText("+ Group")
+        self._sidebar_panel.setMinimumWidth(330)
+        if not getattr(self, "_sidebar_footer_added", False):
+            self._sidebar_footer_added = True
+            footer_row = QHBoxLayout()
+            footer_row.setContentsMargins(0, 2, 0, 0)
+            footer_row.setSpacing(6)
+            for btn in (self._save_btn, self._load_btn, self._export_btn, self._curator_btn):
+                btn.setText(
+                    btn.text()
+                    .replace("Save Session...", "Save")
+                    .replace("Load Session...", "Load")
+                    .replace("Export Selected...", "Export")
+                    .replace("Send to Curator", "Curator")
+                )
+                footer_row.addWidget(btn)
+            self._sidebar_layout.addLayout(footer_row)
+        return self._sidebar_panel
+
+    def visible_overlay_layers(self) -> list[tuple[str, np.ndarray, np.ndarray, str]]:
+        """Return currently checked measurements and groups for overlaying on Measure."""
+        layers: list[tuple[str, np.ndarray, np.ndarray, str]] = []
+        for measurement, mag in self._visible_measurements_for_group(None, top=True):
+            layers.append(
+                (
+                    measurement.name,
+                    np.asarray(measurement.freqs, dtype=float),
+                    mag,
+                    measurement.color,
+                )
+            )
+        for group in self.session.groups:
+            if not group.visible:
+                continue
+            members = self._measurements_for_group_view(group, top=True)
+            if not members:
+                continue
+            if group.variation_enabled and len(members) >= 2:
+                displayed = [rnd_display.with_mag(m, self._display_mag(m, group)) for m in members]
+                band = group_variation(displayed)
+                if band is not None:
+                    freqs, median = rnd_display.smooth_curve(
+                        band.freqs, band.median, self.session.smoothing_fraction
+                    )
+                    layers.append((f"{group.name} (avg)", freqs, median, group.color))
+                    continue
+            for measurement in members:
+                freqs, mag = self.displayed_measurement_curve(measurement, group=group)
+                layers.append((f"{group.name} · {measurement.name}", freqs, mag, measurement.color))
+        return layers
 
     def displayed_measurement_curve(
         self,

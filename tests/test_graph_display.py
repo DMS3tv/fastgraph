@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ from dms.graph_display import (
     stipple_trace_pen,
     uses_retro_steps,
 )
-from dms.style_tokens import DARK_TOKENS, DITHER_TOKENS
+from dms.style_tokens import DARK_TOKENS
 
 
 def test_retro_steps_reduce_display_points_and_preserve_local_extrema() -> None:
@@ -54,12 +55,10 @@ def test_retro_step_group_keeps_curves_on_shared_frequency_transitions() -> None
     np.testing.assert_array_equal(stepped_freqs[1::2], stepped_freqs[2::2])
 
 
-def test_registered_classic_graph_themes_select_the_step_renderer() -> None:
-    assert uses_retro_steps("fastgraph95")
-    assert uses_retro_steps("fastgraph95_dark")
-    assert uses_retro_steps("hackerman95")
+def test_standard_themes_do_not_use_retro_steps() -> None:
+    assert not uses_retro_steps("light")
     assert not uses_retro_steps("dark")
-    assert not uses_retro_steps("hackerman95", brand_mode=True)
+    assert not uses_retro_steps("dark", brand_mode=True)
 
 
 def test_stipple_trace_pen_preserves_non_stipple_pen() -> None:
@@ -74,10 +73,11 @@ def test_stipple_trace_pen_preserves_non_stipple_pen() -> None:
 
 
 def test_stipple_trace_pen_uses_each_pattern_and_cycles() -> None:
+    stipple_tokens = replace(DARK_TOKENS, stipple_traces=True)
     source = QPen(QColor("#E9E2D4"), 3.25)
 
     for index, expected in enumerate(STIPPLE_DASH_PATTERNS):
-        result = stipple_trace_pen(source, index, DITHER_TOKENS)
+        result = stipple_trace_pen(source, index, stipple_tokens)
         assert result.color() == source.color()
         assert result.widthF() == source.widthF()
         if expected is None:
@@ -86,7 +86,7 @@ def test_stipple_trace_pen_uses_each_pattern_and_cycles() -> None:
             assert result.style() == Qt.PenStyle.CustomDashLine
             assert result.dashPattern() == list(expected)
 
-    cycled = stipple_trace_pen(source, 9, DITHER_TOKENS)
+    cycled = stipple_trace_pen(source, 9, stipple_tokens)
     assert cycled.style() == Qt.PenStyle.CustomDashLine
     assert cycled.dashPattern() == [6.0, 3.0]
 

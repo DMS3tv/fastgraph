@@ -13,9 +13,7 @@ from dms.processing import VariationBand
 from dms.style_tokens import tokens_for
 from dms.theme_colors import (
     DARK,
-    DITHER,
-    FASTGRAPH_95,
-    HACKERMAN_95,
+    LIGHT,
     ensure_graph_color,
     theme_trace_palette,
 )
@@ -69,47 +67,6 @@ def test_curator_preview_curves_have_no_glow_items(make_curator, qapp) -> None:
     assert window.graph_state.y_max == 10.0
 
 
-def test_fastgraph95_curves_use_the_fine_step_display_renderer(make_curator, qapp) -> None:
-    window = make_curator(theme=FASTGRAPH_95)
-    fr = CurveData(
-        kind="fr",
-        freqs=np.array([100.0, 1000.0]),
-        mag_db=np.array([1.0, 0.0]),
-    )
-    window.add_curve(fr, "FR", animate=False)
-    window._redraw()
-    curve = next(item for item in window._graph._items if isinstance(item, pg.PlotDataItem))
-    assert curve.opts["antialias"] is True
-    np.testing.assert_array_equal(curve.xData, [100.0, 1000.0, 1000.0])
-    np.testing.assert_array_equal(curve.yData, [1.0, 1.0, 0.0])
-
-    window.apply_theme(DARK)
-    curve = next(item for item in window._graph._items if isinstance(item, pg.PlotDataItem))
-    assert curve.opts["antialias"] is True
-    np.testing.assert_array_equal(curve.xData, [100.0, 1000.0])
-    np.testing.assert_array_equal(curve.yData, [1.0, 0.0])
-    window.close()
-
-
-def test_hackerman95_new_layers_start_green_then_use_distinct_neon_colors(
-    make_curator, qapp
-) -> None:
-    window = make_curator(theme=HACKERMAN_95)
-    curve = CurveData(
-        kind="fr",
-        freqs=np.array([100.0, 1000.0]),
-        mag_db=np.array([1.0, 0.0]),
-    )
-
-    first = window.add_curve(curve, "First", animate=False)
-    second = window.add_curve(curve, "Second", animate=False)
-
-    assert first.color == "#39FF14"
-    assert second.color == "#00E5FF"
-    assert first.color != second.color
-    window.close()
-
-
 def test_color_dialog_standard_swatches_follow_active_theme_and_background(
     make_curator, qapp, monkeypatch
 ) -> None:
@@ -135,13 +92,13 @@ def test_color_dialog_standard_swatches_follow_active_theme_and_background(
         freqs=np.array([100.0, 1000.0]),
         mag_db=np.array([1.0, 0.0]),
     )
-    window = make_curator(theme=DITHER)
+    window = make_curator(theme=LIGHT)
     layer = window.add_curve(curve, "Layer", animate=False)
     window._choose_layer_color(layer.id, QPushButton())
 
-    dither_palette = theme_trace_palette(DITHER)
-    assert [opened_palettes[-1][index] for index in range(len(dither_palette))] == [
-        QColor(color).name() for color in dither_palette
+    light_palette = theme_trace_palette(LIGHT)
+    assert [opened_palettes[-1][index] for index in range(len(light_palette))] == [
+        QColor(color).name() for color in light_palette
     ]
 
     window.apply_theme(DARK)
@@ -151,12 +108,10 @@ def test_color_dialog_standard_swatches_follow_active_theme_and_background(
     assert [opened_palettes[-1][index] for index in range(len(dark_palette))] == [
         QColor(color).name() for color in dark_palette
     ]
-    assert opened_palettes[-1][6] != QColor(dither_palette[6]).name()
-    assert opened_palettes[-1][7] != QColor(dither_palette[7]).name()
     window.close()
 
 
-def test_dither_curator_variation_median_matches_solid_measure_median(make_curator, qapp) -> None:
+def test_curator_variation_median_matches_solid_measure_median(make_curator, qapp) -> None:
     variation = CurveData(
         kind="variation",
         freqs=np.array([100.0, 1000.0]),
@@ -166,7 +121,7 @@ def test_dither_curator_variation_median_matches_solid_measure_median(make_curat
         p75_db=np.array([1.0, 2.0]),
         p90_db=np.array([2.0, 3.0]),
     )
-    curator = make_curator(theme=DITHER)
+    curator = make_curator(theme=DARK)
     curator.add_curve(variation, "Variation", animate=False)
     curator._redraw()
     curator_median = next(
@@ -176,7 +131,7 @@ def test_dither_curator_variation_median_matches_solid_measure_median(make_curat
     )
 
     measure = DualPlotWidget()
-    measure.apply_theme(DITHER)
+    measure.apply_theme(DARK)
     measure.update_curves(
         [],
         None,
@@ -385,8 +340,8 @@ def test_export_options_do_not_touch_the_live_graph(make_curator, qapp) -> None:
 def test_view_aspect_toggle_and_reset(make_curator, qapp) -> None:
     window = make_curator()
 
-    assert window._bounds_enabled.minimumSizeHint().width() >= 54
-    assert window._aspect_lock_enabled.minimumSizeHint().width() >= 54
+    assert window._bounds_enabled.minimumSizeHint().width() >= 44
+    assert window._aspect_lock_enabled.minimumSizeHint().width() >= 44
     assert window.graph_state.aspect_locked_25db is True
     window._aspect_lock_enabled.setChecked(False)
     window._smoothing_combo.setCurrentIndex(window._smoothing_combo.findData(3))

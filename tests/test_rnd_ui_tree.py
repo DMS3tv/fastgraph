@@ -5,18 +5,16 @@ from helpers import rnd_measurement
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView,
-    QBoxLayout,
     QCheckBox,
     QMessageBox,
     QToolButton,
-    QWidget,
 )
 
 import dms.ui.rnd_display as rnd_display_module
 import dms.ui.rnd_widget as rnd_widget_module
 from dms.processing import VariationBand
 from dms.rnd.models import RnDGroup
-from dms.theme_colors import FASTGRAPH_95_DARK, HACKERMAN_95
+from dms.style_tokens import DARK_TOKENS, LIGHT_TOKENS
 from dms.ui.modern_spinbox import ModernDoubleSpinBox, ModernSpinBox
 
 
@@ -25,7 +23,6 @@ def test_rnd_tab_and_settings_folder_control(tmp_path, make_main_window) -> None
 
     assert [window._tabs.tabText(i) for i in range(window._tabs.count())] == [
         "Measure",
-        "R&&D",
         "Curator",
         "Automation",
         "Settings",
@@ -39,7 +36,7 @@ def test_rnd_rearranged_controls_notes_and_channel_sync(make_main_window) -> Non
     window = make_main_window()
 
     assert window._rnd_widget._top_toolbar.objectName() == "rnd_top_toolbar"
-    assert window._rnd_widget._export_btn.parent().objectName() == "rnd_footer_controls"
+    assert window._rnd_widget._export_btn.parent() is window._rnd_widget._sidebar_panel
     assert window._rnd_widget._notes_toggle.text() == "Notes"
     assert window._rnd_widget._notes_toggle.objectName() == "section_toggle"
     section_titles = {
@@ -50,8 +47,8 @@ def test_rnd_rearranged_controls_notes_and_channel_sync(make_main_window) -> Non
     assert "Queue" not in section_titles
     assert window._plots._header_widget.objectName() == "measure_queue_bar"
     assert window.measure_tab.start_queue_btn.text() == "Measure"
-    assert window.measure_tab.start_queue_btn._has_persistent_outline() is True
-    assert window._rnd_widget._measure_btn._has_persistent_outline() is True
+    assert window.measure_tab.start_queue_btn.role() == "primary"
+    assert window._rnd_widget._measure_btn.role() == "primary"
     assert isinstance(window.measure_tab.queue_n_spin, ModernSpinBox)
     assert isinstance(window.measure_tab.queue_level_spin, ModernDoubleSpinBox)
     assert isinstance(window._rnd_widget._target_offset_spin, ModernDoubleSpinBox)
@@ -74,26 +71,15 @@ def test_rnd_toolbar_uses_compact_stacked_rows(qapp, make_main_window) -> None:
     window = make_main_window()
     window.resize(1280, 700)
     window.show()
-    window._tabs.setCurrentIndex(1)
     qapp.processEvents()
 
-    toolbar = window._rnd_widget._top_toolbar
-    layout = window._rnd_widget._top_toolbar_layout
-    measure = toolbar.findChild(QWidget, "rnd_measure_controls")
-    target = toolbar.findChild(QWidget, "rnd_target_controls")
-    assert layout.direction() == QBoxLayout.Direction.TopToBottom
-    assert layout.stretch(0) == 0
-    assert layout.stretch(1) == 0
-    assert toolbar.height() <= measure.height() + target.height() + 24
-    status_right = window._rnd_widget._status_label.geometry().right()
-    measure_left = window._rnd_widget._measure_btn.geometry().left()
-    assert measure_left - status_right <= 24
-
-    window.resize(2400, 1100)
+    assert window.measure_tab.sidebar_container.isVisible()
+    window.measure_tab.sidebar_toggle_btn.click()
     qapp.processEvents()
-    assert layout.direction() == QBoxLayout.Direction.LeftToRight
-    assert layout.stretch(0) == 1
-    assert layout.stretch(1) == 1
+    assert not window.measure_tab.sidebar_container.isVisible()
+    window.measure_tab.sidebar_toggle_btn.click()
+    qapp.processEvents()
+    assert window.measure_tab.sidebar_container.isVisible()
 
 
 def test_rnd_group_variation_follows_group_viewport_visibility(make_main_window) -> None:
@@ -461,10 +447,10 @@ def test_rnd_tree_uses_view_checkboxes_without_show_column(make_main_window) -> 
 
     assert [tree.headerItem().text(index) for index in range(tree.columnCount())] == [
         "Name",
-        "View 1",
+        "Show",
         "View 2",
         "Var",
-        "Milestone",
+        "★",
         "Offset",
         "HRTF",
     ]
@@ -543,17 +529,22 @@ def test_rnd_view_titles_use_mode_accent_and_splitter_uses_saved_ratio(
 ) -> None:
     plot_widget = rnd_widget_module.RnDPlotWidget()
     expected_colors = [
-        ("dark", False, "#66ccff"),
-        ("light", False, "#176ea6"),
-        (HACKERMAN_95, False, "#39ff14"),
+        ("dark", False, DARK_TOKENS.accent.lower()),
+        ("light", False, LIGHT_TOKENS.accent.lower()),
         ("dark", True, fake_brand.tokens.accent),
     ]
     for theme, brand_mode, expected_color in expected_colors:
         plot_widget.apply_theme(theme, brand_mode)
         assert plot_widget.top_plot.getPlotItem().titleLabel.text == "View 1"
         assert plot_widget.bottom_plot.getPlotItem().titleLabel.text == "View 2"
-        assert plot_widget.top_plot.getPlotItem().titleLabel.opts["color"] == expected_color
-        assert plot_widget.bottom_plot.getPlotItem().titleLabel.opts["color"] == expected_color
+        assert (
+            plot_widget.top_plot.getPlotItem().titleLabel.opts["color"].lower()
+            == expected_color.lower()
+        )
+        assert (
+            plot_widget.bottom_plot.getPlotItem().titleLabel.opts["color"].lower()
+            == expected_color.lower()
+        )
     measurement = rnd_measurement()
     plot_widget.redraw(
         top_measurements=[(measurement, measurement.mag_db)],
@@ -561,11 +552,9 @@ def test_rnd_view_titles_use_mode_accent_and_splitter_uses_saved_ratio(
         top_group_variations=[],
         bottom_group_variations=[],
     )
-    plot_widget.apply_theme(FASTGRAPH_95_DARK)
+    plot_widget.apply_theme("dark")
     curve = next(item for item in plot_widget._items if isinstance(item, pg.PlotDataItem))
     assert curve.opts["antialias"] is True
-    np.testing.assert_array_equal(curve.xData, [100.0, 1000.0, 1000.0])
-    np.testing.assert_array_equal(curve.yData, [1.0, 1.0, 0.0])
     np.testing.assert_array_equal(measurement.freqs, [100.0, 1000.0])
     np.testing.assert_array_equal(measurement.mag_db, [1.0, 0.0])
     plot_widget.close()
@@ -607,21 +596,19 @@ def test_rnd_splitter_user_ratio_is_saved_and_reused(monkeypatch, make_main_wind
 
 
 @pytest.mark.parametrize("width", [1200, 1800, 2600])
-def test_rnd_default_splitter_stays_half_across_window_sizes(
+def test_measure_sidebar_splitter_keeps_plot_dominant(
     qapp,
     make_main_window,
     width: int,
 ) -> None:
     window = make_main_window()
-    window._rnd_widget._splitter_ratio = 0.5
     window.resize(width, 900)
     window.show()
     qapp.processEvents()
-    window._rnd_widget._apply_splitter_ratio()
-    qapp.processEvents()
 
-    sizes = window._rnd_widget._splitter.sizes()
-    assert sizes[0] / sum(sizes) == pytest.approx(0.5, abs=0.02)
+    sizes = window.measure_tab.workspace_splitter.sizes()
+    assert sizes[0] >= 310
+    assert sizes[1] > sizes[0]
 
 
 def test_rnd_rows_reject_drops_onto_items(make_main_window) -> None:

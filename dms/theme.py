@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import string
+import sys
+from functools import cache
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import QApplication
 
 from dms import branding
-from dms.dither_fonts import configure_dither_typography, dither_font_status
 from dms.settings_manager import SettingsManager
-from dms.style_tokens import ThemeTokens, theme_definition, tokens_for
+from dms.style_tokens import ThemeTokens, theme_definition
 from dms.theme_colors import (
-    JOEL,
-    JOEL_DARK,
     LIGHT,
     _palette,
     _palette_from_colors,
@@ -26,168 +26,68 @@ STYLESHEETS = Path(__file__).with_name("stylesheets")
 
 
 def _load_stylesheet(name: str, values: dict[str, str]) -> str:
-    """Return one stylesheet template with its placeholders filled in.
-
-    The CSS lives in ``dms/stylesheets/*.qss`` so it can be read, diffed and
-    checked like the CSS it is; ``${name}`` is the placeholder form, chosen
-    over ``str.format`` because CSS is full of braces.
-    """
+    """Return one stylesheet template with its placeholders filled in."""
     return string.Template((STYLESHEETS / name).read_text(encoding="utf-8")).substitute(values)
 
 
 def _status_accent_colors(tokens: ThemeTokens) -> dict[str, tuple[str, str, str]]:
-    """(background, hover, text) triples for the semantic status buttons."""
-    if tokens.dither_chrome:
-        return {
-            "keep": ("#1E3A26", "#284A31", "#9CCFA6"),
-            "fail": ("#4A2320", "#5C2C28", "#EE8C86"),
-            "start": ("#4A2318", "#5C2D1E", "#E8845C"),
-            "cancel": ("#4E3520", "#603F26", "#E0A87A"),
-            "amber": ("#453A1C", "#554823", "#E3C67C"),
-        }
-    if tokens.name in {JOEL, JOEL_DARK}:
-        ink, paper, hover = tokens.text, tokens.background, tokens.control_hover
-        return {
-            "keep": (paper, hover, tokens.positive),
-            "fail": (paper, hover, tokens.danger),
-            "start": (ink, tokens.muted, paper),
-            "cancel": (paper, hover, ink),
-            "amber": (paper, hover, ink),
-        }
+    """(background, hover, text) triples for semantic status buttons."""
     if tokens.name == LIGHT:
         return {
-            "keep": ("#d9f2e1", "#c5e8d0", "#176b37"),
-            "fail": ("#f7dddd", "#efc8c8", "#8a2525"),
-            "start": ("#dcecf8", "#c8e0f1", "#17577f"),
-            "cancel": ("#f8e5d4", "#f1d4b9", "#86440f"),
-            "amber": ("#f7ead0", "#efdab0", "#764d00"),
+            "keep": ("#E4F5EA", "#D2ECD9", "#116634"),
+            "fail": ("#FCE8E8", "#F7D6D6", "#B42323"),
+            "start": ("#1A5CFF", "#144AD6", "#FFFFFF"),
+            "cancel": ("#FEF3E2", "#FBE4C2", "#9A5B00"),
+            "amber": ("#1A5CFF", "#144AD6", "#FFFFFF"),
         }
     return {
-        "keep": ("#1d5e33", "#257743", "#9deab5"),
-        "fail": ("#67292a", "#7a3133", "#f0a0a0"),
-        "start": ("#204f73", "#296082", "#9ad3f6"),
-        "cancel": ("#5a3218", "#6a3c1d", "#ffbb73"),
-        "amber": ("#5a3c12", "#704b17", "#ffdca1"),
+        "keep": ("#173826", "#1F4B33", "#6BE09E"),
+        "fail": ("#3D1E22", "#50262B", "#FF8585"),
+        "start": ("#3B7BFF", "#538CFF", "#FFFFFF"),
+        "cancel": ("#3B2D18", "#4D3B1F", "#F2BD66"),
+        "amber": ("#3B7BFF", "#538CFF", "#FFFFFF"),
     }
 
 
 def application_stylesheet(theme: str) -> str:
     normalized = normalize_theme(theme)
     c = theme_colors(normalized)
-    light = normalized == LIGHT
-    definition = theme_definition(normalized)
-    token = definition.tokens
-    base = _stylesheet_body(
+    token = theme_definition(normalized).tokens
+    return _stylesheet_body(
         c,
         visual_tokens=token,
         status=_status_accent_colors(token),
-        tab_bg="#e5e9ee" if light else token.alternate,
-        tab_selected=token.raised,
+        tab_bg=token.background,
+        tab_selected=token.panel,
         group_bg=token.panel,
     )
-    style_builder = _STYLE_FAMILY_BUILDERS.get(definition.style_family)
-    return base + style_builder(c) if style_builder is not None else base
 
 
-def _fastgraph95_stylesheet(
-    c: dict[str, str],
-    *,
-    dark_variant: bool = False,
-    terminal_variant: bool = False,
-) -> str:
-    """Square, beveled FastGraph 95 overrides for the shared widget rules."""
-    highlight = "#596259" if terminal_variant else ("#8f8f8f" if dark_variant else "#ffffff")
-    mid_edge = "#121512" if terminal_variant else ("#1b1b1b" if dark_variant else "#808080")
-    field_bg = c["raised"]
-    field_text = c["text"]
-    selection_text = c["text"] if terminal_variant else ("#eeeeee" if dark_variant else "#ffffff")
-    segment_text = "#000000" if dark_variant or terminal_variant else "#ffffff"
-    tooltip_bg = c["raised"] if terminal_variant else ("#303030" if dark_variant else "#ffffe1")
-    font_stack = (
-        "'Monaco', 'Courier New', monospace"
-        if terminal_variant
-        else "'Tahoma', 'MS Sans Serif', sans-serif"
+@cache
+def _installed_families() -> frozenset[str]:
+    if QApplication.instance() is None:
+        return frozenset()
+    return frozenset(QFontDatabase.families())
+
+
+def _resolve_font_family(preferred: str, *, monospace: bool = False) -> str:
+    """Return ``preferred`` when installed, else a native platform font to avoid Qt alias warnings."""
+    installed = _installed_families()
+    if not installed or preferred in installed:
+        return preferred
+    fallbacks = (
+        ("Menlo", "SF Mono", "Monaco", "Consolas", "DejaVu Sans Mono", "Courier New")
+        if monospace
+        else (
+            ("Helvetica Neue", "SF Pro Text", "Arial")
+            if sys.platform == "darwin"
+            else ("Segoe UI", "DejaVu Sans", "Arial")
+        )
     )
-    return _load_stylesheet(
-        "fastgraph95.qss",
-        {
-            "font_stack": font_stack,
-            "panel": c["panel"],
-            "highlight": highlight,
-            "control": c["control"],
-            "text": c["text"],
-            "control_hover": c["control_hover"],
-            "disabled": c["disabled"],
-            "muted": c["muted"],
-            "accent": c["accent"],
-            "segment_text": segment_text,
-            "alternate": c["alternate"],
-            "border": c["border"],
-            "selected": c["selected"],
-            "selection_text": selection_text,
-            "field_bg": field_bg,
-            "field_text": field_text,
-            "mid_edge": mid_edge,
-            "tooltip_bg": tooltip_bg,
-        },
-    )
-
-
-def _fastgraph95_dark_stylesheet(c: dict[str, str]) -> str:
-    return _fastgraph95_stylesheet(c, dark_variant=True)
-
-
-def _hackerman95_stylesheet(c: dict[str, str]) -> str:
-    return _fastgraph95_stylesheet(c, dark_variant=True, terminal_variant=True) + _load_stylesheet(
-        "hackerman95.qss", {"accent": c["accent"], "selected": c["selected"]}
-    )
-
-
-def _dither_stylesheet(c: dict[str, str]) -> str:
-    """Return hard-edged print overrides for flat control themes."""
-
-    heading = dither_font_status().heading_family
-    return _load_stylesheet(
-        "dither.qss",
-        {
-            "border": c["border"],
-            "window": c["window"],
-            "text": c["text"],
-            "control": c["control"],
-            "control_hover": c["control_hover"],
-            "accent": c["accent"],
-            "alternate": c["alternate"],
-            "disabled": c["disabled"],
-            "muted": c["muted"],
-            "heading": heading,
-            "selected": c["selected"],
-            "panel": c["panel"],
-            "viewport": c["viewport"],
-            "raised": c["raised"],
-        },
-    )
-
-
-def _joel_stylesheet(c: dict[str, str]) -> str:
-    """Borderless monochrome overrides: soft fills, underlined tabs, no rounding."""
-    return _load_stylesheet(
-        "joel.qss",
-        {
-            "text": c["text"],
-            "window": c["window"],
-            "alternate": c["alternate"],
-            "muted": c["muted"],
-        },
-    )
-
-
-_STYLE_FAMILY_BUILDERS = {
-    "fastgraph95": _fastgraph95_stylesheet,
-    "fastgraph95_dark": _fastgraph95_dark_stylesheet,
-    "hackerman95": _hackerman95_stylesheet,
-    "dither": _dither_stylesheet,
-    "joel": _joel_stylesheet,
-}
+    for candidate in fallbacks:
+        if candidate in installed:
+            return candidate
+    return preferred
 
 
 def _stylesheet_body(
@@ -206,28 +106,28 @@ def _stylesheet_body(
     amber_bg, amber_hover, amber_text = status["amber"]
     geometry = visual_tokens.geometry
     typography = visual_tokens.typography
-    segment_checked_text = visual_tokens.background
+    segment_checked_text = "#FFFFFF" if visual_tokens.name == LIGHT else "#FFFFFF"
     return _load_stylesheet(
         "base.qss",
         {
             "window": c["window"],
             "text": c["text"],
-            "ui_family": typography.ui_family,
-            "body_px": typography.body_px,
+            "ui_family": _resolve_font_family(typography.ui_family),
+            "body_px": str(typography.body_px),
             "panel": c["panel"],
             "base": c["base"],
             "border": c["border"],
             "viewport": c["viewport"],
-            "radius_surface": geometry.radius_surface,
+            "radius_surface": str(geometry.radius_surface),
             "raised": c["raised"],
-            "caption_px": typography.caption_px,
+            "caption_px": str(typography.caption_px),
             "muted": c["muted"],
-            "heading_family": typography.heading_family,
-            "section_px": typography.section_px,
-            "screen_px": typography.screen_px,
-            "technical_family": typography.technical_family,
+            "heading_family": _resolve_font_family(typography.heading_family),
+            "section_px": str(typography.section_px),
+            "screen_px": str(typography.screen_px),
+            "technical_family": _resolve_font_family(typography.technical_family, monospace=True),
             "control": c["control"],
-            "radius_button": geometry.radius_button,
+            "radius_button": str(geometry.radius_button),
             "control_hover": c["control_hover"],
             "alternate": c["alternate"],
             "disabled": c["disabled"],
@@ -249,12 +149,12 @@ def _stylesheet_body(
             "amber_bg": amber_bg,
             "amber_text": amber_text,
             "amber_hover": amber_hover,
-            "radius_field": geometry.radius_field,
+            "radius_field": str(geometry.radius_field),
             "group_bg": group_bg,
             "tab_bg": tab_bg,
-            "radius_tab": geometry.radius_tab,
+            "radius_tab": str(geometry.radius_tab),
             "tab_selected": tab_selected,
-            "radius_micro": geometry.radius_micro,
+            "radius_micro": str(geometry.radius_micro),
         },
     )
 
@@ -322,13 +222,10 @@ class ThemeController(QObject):
             mode = "brand"
             palette = _palette_from_colors(brand.theme_colors)
             stylesheet = brand_application_stylesheet(brand)
-            print_fonts = False
         else:
             mode = self._theme
             palette = _palette(self._theme)
             stylesheet = application_stylesheet(self._theme)
-            tokens = tokens_for(self._theme)
-            print_fonts = tokens.flat_controls and tokens.dither_chrome
 
         if (
             self._app.property("fastgraphVisualMode") == mode
@@ -339,4 +236,3 @@ class ThemeController(QObject):
         self._app.setProperty("fastgraphVisualMode", mode)
         self._app.setPalette(palette)
         self._app.setStyleSheet(stylesheet)
-        configure_dither_typography(self._app, print_fonts)

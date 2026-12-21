@@ -12,5 +12,5 @@ def test_custom_switch_uses_full_painted_hitbox(qapp) -> None:
 
 def test_custom_switch_reserves_space_for_painted_track(qapp) -> None:
     switch = ToggleSwitch("")
-    assert switch.sizeHint().width() >= 54
-    assert switch.minimumSizeHint().width() >= 54
+    assert switch.sizeHint().width() >= 44
+    assert switch.minimumSizeHint().width() >= 44

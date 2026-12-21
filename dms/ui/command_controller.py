@@ -354,10 +354,12 @@ class CommandController(QObject):
 
     def _automation_navigate(self, target: str) -> None:
         normalized = target.strip().lower()
+        if normalized in {"r&d", "rnd"}:
+            self._window._tabs.setCurrentWidget(self._window.measure_tab)
+            self._window.measure_tab.set_sidebar_visible(True)
+            return
         labels = {
             "measure": "Measure",
-            "r&d": "R&&D",
-            "rnd": "R&&D",
             "curator": "Curator",
             "automation": "Automation",
             "console": "Automation",

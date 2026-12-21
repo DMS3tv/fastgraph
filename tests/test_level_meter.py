@@ -4,14 +4,7 @@ from helpers import pump_until
 from PyQt6.QtCore import Qt
 
 from dms import audio_engine
-from dms.style_tokens import (
-    DARK_TOKENS,
-    DITHER_TOKENS,
-    FASTGRAPH_95_DARK_TOKENS,
-    FASTGRAPH_95_TOKENS,
-    HACKERMAN_95_TOKENS,
-    LIGHT_TOKENS,
-)
+from dms.style_tokens import DARK_TOKENS, LIGHT_TOKENS
 from dms.ui.level_meter import LevelMeterWidget
 
 
@@ -26,24 +19,18 @@ def test_level_meter_fraction_and_threshold_colors() -> None:
     assert blended not in {DARK_TOKENS.accent.lower(), DARK_TOKENS.warning.lower()}
 
 
-def test_level_meter_uses_mode_tokens_and_nested_recessed_rects(qapp, fake_brand) -> None:
+def test_level_meter_uses_mode_tokens(qapp, fake_brand) -> None:
     meter = LevelMeterWidget(orientation=Qt.Orientation.Horizontal)
-    meter.resize(220, 32)
-    outer, well, track = meter._paint_rects()
-    assert outer.contains(well)
-    assert well.contains(track)
+    meter.resize(220, 24)
 
     for mode, tokens in (
         ("dark", DARK_TOKENS),
         ("light", LIGHT_TOKENS),
-        ("dither", DITHER_TOKENS),
         ("brand", fake_brand.tokens),
     ):
         qapp.setProperty("fastgraphVisualMode", mode)
         assert meter._tokens() is tokens
-        assert not meter._uses_classic_blocks()
-        assert meter._uses_flat_dither() is (mode == "dither")
-        assert meter._control_paint_path() == ("flat" if mode == "dither" else "modern")
+        assert meter._control_paint_path() == "modern"
         meter.set_level(-18.0)
         image = meter.grab().toImage()
         assert not image.isNull()
@@ -78,29 +65,6 @@ def test_level_meter_clamps_level_and_renders_vertically(qapp) -> None:
     meter._level_animation.setCurrentTime(meter._RISE_MS)
     assert "dBFS" in meter.toolTip()
     assert not meter.grab().toImage().isNull()
-
-
-def test_fastgraph95_level_meter_uses_separate_progress_blocks(qapp) -> None:
-    meter = LevelMeterWidget(orientation=Qt.Orientation.Horizontal)
-    meter.resize(420, 32)
-    _outer, _well, track = meter._paint_rects()
-    blocks = meter._classic_block_rects(track.adjusted(1, 1, -1, -1))
-
-    assert len(blocks) >= 20
-    assert blocks[1].left() > blocks[0].right()
-    for mode, tokens in (
-        ("fastgraph95", FASTGRAPH_95_TOKENS),
-        ("fastgraph95_dark", FASTGRAPH_95_DARK_TOKENS),
-        ("hackerman95", HACKERMAN_95_TOKENS),
-    ):
-        qapp.setProperty("fastgraphVisualMode", mode)
-        meter.set_level(-7.0)
-        meter._level_animation.setCurrentTime(meter._RISE_MS)
-        assert meter._uses_classic_blocks()
-        assert not meter._uses_flat_dither()
-        assert meter._control_paint_path() == "classic"
-        assert meter._tokens() is tokens
-        assert not meter.grab().toImage().isNull()
 
 
 def test_level_monitor_callback_never_emits_from_the_audio_thread(qapp) -> None:

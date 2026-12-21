@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QProgressBar,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -49,8 +50,21 @@ class MeasureTab(QWidget):
         self._build_inputs_overlay()
 
         root = QHBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
+        root.setContentsMargins(10, 8, 10, 8)
         root.setSpacing(8)
+
+        self.workspace_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.workspace_splitter.setChildrenCollapsible(True)
+
+        self.sidebar_container = QWidget()
+        self.sidebar_container.setObjectName("measure_sidebar_container")
+        self.sidebar_container.setProperty("layoutRole", "transparent")
+        self.sidebar_container.setMinimumWidth(340)
+        self.sidebar_container.setMaximumWidth(540)
+        self._sidebar_container_layout = QVBoxLayout(self.sidebar_container)
+        self._sidebar_container_layout.setContentsMargins(0, 0, 0, 0)
+        self._sidebar_container_layout.setSpacing(0)
+        self.workspace_splitter.addWidget(self.sidebar_container)
 
         plots = window._plots
         plots.set_header_widget(self._build_queue_bar())
@@ -58,7 +72,26 @@ class MeasureTab(QWidget):
         plots.set_footer_widget(self._build_export_controls())
         plots.set_two_channel_enabled(window.measure.two_channel_enabled)
         plots.two.set_bottom_mode(window.measure.two_channel_bottom_mode)
-        root.addWidget(plots, 1)
+        self.workspace_splitter.addWidget(plots)
+        self.workspace_splitter.setStretchFactor(0, 0)
+        self.workspace_splitter.setStretchFactor(1, 1)
+        self.workspace_splitter.setSizes([350, 1050])
+        root.addWidget(self.workspace_splitter, 1)
+
+    def set_sidebar_widget(self, widget: QWidget) -> None:
+        while self._sidebar_container_layout.count():
+            item = self._sidebar_container_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().setParent(None)
+        self._sidebar_container_layout.addWidget(widget, 1)
+
+    def set_sidebar_visible(self, visible: bool) -> None:
+        visible = bool(visible)
+        self.sidebar_container.setVisible(visible)
+        if hasattr(self, "sidebar_toggle_btn"):
+            self.sidebar_toggle_btn.blockSignals(True)
+            self.sidebar_toggle_btn.setChecked(visible)
+            self.sidebar_toggle_btn.blockSignals(False)
 
     def _build_inputs_overlay(self) -> None:
         overlay = QFrame(self._window._tabs)
@@ -123,21 +156,30 @@ class MeasureTab(QWidget):
         bar.setObjectName("measure_queue_bar")
         bar.setProperty("surfaceLevel", "raised")
         outer = QVBoxLayout(bar)
-        outer.setContentsMargins(6, 4, 6, 4)
-        outer.setSpacing(4)
+        outer.setContentsMargins(10, 6, 10, 6)
+        outer.setSpacing(6)
 
         primary_widget = QWidget()
         primary_widget.setProperty("layoutRole", "transparent")
         primary = QHBoxLayout(primary_widget)
         primary.setContentsMargins(0, 0, 0, 0)
         primary.setSpacing(8)
+        primary.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         progress_widget = QWidget()
         progress_widget.setProperty("layoutRole", "transparent")
         progress = QHBoxLayout(progress_widget)
         progress.setContentsMargins(0, 0, 0, 0)
         progress.setSpacing(8)
+        progress.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         outer.addWidget(primary_widget)
         outer.addWidget(progress_widget)
+
+        self.sidebar_toggle_btn = QPushButton("List")
+        self.sidebar_toggle_btn.setCheckable(True)
+        self.sidebar_toggle_btn.setChecked(True)
+        self.sidebar_toggle_btn.setToolTip("Show or hide the Measurements, Groups & Notes sidebar")
+        self.sidebar_toggle_btn.toggled.connect(self.set_sidebar_visible)
+        primary.addWidget(self.sidebar_toggle_btn)
 
         self.start_queue_btn = QPushButton("Measure")
         self.start_queue_btn.setObjectName("btn_start")
@@ -186,25 +228,25 @@ class MeasureTab(QWidget):
 
     def _add_queue_count_and_level(self, primary: QHBoxLayout) -> None:
         n_label = QLabel("Count")
-        n_label.setProperty("tone", "accent")
+        n_label.setProperty("tone", "muted")
         primary.addWidget(n_label)
         self.queue_n_spin = QSpinBox()
         self.queue_n_spin.setObjectName("queue_count_spin")
         self.queue_n_spin.setRange(1, 100)
         self.queue_n_spin.setValue(int(self._settings.get("queue_count") or 5))
-        self.queue_n_spin.setFixedWidth(110)
+        self.queue_n_spin.setFixedWidth(84)
         self.queue_n_spin.valueChanged.connect(self._window.measure.on_queue_count_changed)
         primary.addWidget(self.queue_n_spin)
 
         level_label = QLabel("Output")
-        level_label.setProperty("tone", "accent")
+        level_label.setProperty("tone", "muted")
         primary.addWidget(level_label)
         self.queue_level_spin = QDoubleSpinBox()
         self.queue_level_spin.setRange(-120.0, 0.0)
         self.queue_level_spin.setSingleStep(0.5)
         self.queue_level_spin.setDecimals(1)
         self.queue_level_spin.setSuffix(" dB")
-        self.queue_level_spin.setFixedWidth(110)
+        self.queue_level_spin.setFixedWidth(100)
         persist_output_level = bool(self._settings.get("queue_output_level_persist"))
         initial_output_level = float(self._settings.get("queue_output_level_db") or -6.0)
         if not persist_output_level:
@@ -274,10 +316,16 @@ class MeasureTab(QWidget):
             return
         for widget in widgets:
             self.queue_progress_layout.removeWidget(widget)
-        self.queue_primary_layout.addWidget(self.queue_progress_label)
-        self.queue_primary_layout.addWidget(self.queue_progress_bar, 1)
-        self.queue_primary_layout.addWidget(self.queue_sweep_label)
-        self.queue_primary_layout.addWidget(self.sweep_progress, 1)
+        self.queue_primary_layout.addWidget(
+            self.queue_progress_label, 0, Qt.AlignmentFlag.AlignVCenter
+        )
+        self.queue_primary_layout.addWidget(
+            self.queue_progress_bar, 1, Qt.AlignmentFlag.AlignVCenter
+        )
+        self.queue_primary_layout.addWidget(
+            self.queue_sweep_label, 0, Qt.AlignmentFlag.AlignVCenter
+        )
+        self.queue_primary_layout.addWidget(self.sweep_progress, 1, Qt.AlignmentFlag.AlignVCenter)
         self.queue_progress_widget.setVisible(False)
 
     def _build_plot_controls(self) -> QWidget:
@@ -354,13 +402,14 @@ class MeasureTab(QWidget):
         row.addWidget(self.hrtf_toggle)
 
         self.hrtf_combo = QComboBox()
-        self.hrtf_combo.setMinimumWidth(120)
+        self.hrtf_combo.setMinimumWidth(140)
         self.hrtf_combo.setToolTip("Select the HRTF used for compensation.")
         self.hrtf_combo.currentIndexChanged.connect(self._window.measure.on_hrtf_selected)
         row.addWidget(self.hrtf_combo)
         self.hrtf_label = QLabel("None")
         self.hrtf_label.setProperty("tone", "muted")
         self.hrtf_label.setMaximumWidth(90)
+        self.hrtf_label.hide()
         row.addWidget(self.hrtf_label)
 
         self.level_mode_label = QLabel("Level")
@@ -397,38 +446,45 @@ class MeasureTab(QWidget):
     def _build_export_controls(self) -> QWidget:
         row_widget = QWidget()
         row_widget.setObjectName("measure_export_controls")
-        row_widget.setProperty("layoutRole", "transparent")
+        row_widget.setProperty("surfaceLevel", "panel")
         row = QHBoxLayout(row_widget)
-        row.setContentsMargins(6, 4, 6, 4)
+        row.setContentsMargins(10, 6, 10, 6)
         row.setSpacing(8)
 
         self.session_menu_btn = self._window.measure_io.build_session_menu()
         row.addWidget(self.session_menu_btn)
 
-        row.addWidget(QLabel("Export directory:"))
+        export_dir_label = QLabel("Folder")
+        export_dir_label.setProperty("tone", "muted")
+        row.addWidget(export_dir_label)
         self.export_dir_input = QLineEdit()
-        self.export_dir_input.setPlaceholderText("Default: choose at export")
+        self.export_dir_input.setPlaceholderText("Choose at export…")
         self.export_dir_input.setText(str(self._settings.get("export_directory") or ""))
         self.export_dir_input.setMinimumWidth(140)
-        self.export_dir_input.setMaximumWidth(240)
+        self.export_dir_input.setMaximumWidth(220)
         row.addWidget(self.export_dir_input)
         export_dir_btn = QPushButton("Browse…")
         export_dir_btn.clicked.connect(self._window.measure_io.choose_export_directory)
         row.addWidget(export_dir_btn)
 
-        self.send_to_rnd_btn = QPushButton("Send to R&D")
+        row.addStretch(1)
+
+        self.send_to_rnd_btn = QPushButton("Save to List")
+        self.send_to_rnd_btn.setToolTip(
+            "Save the current average or variation curves into the Measurements sidebar."
+        )
         self.send_to_rnd_btn.clicked.connect(lambda: self._window.rnd.send_measure_to_rnd())
         row.addWidget(self.send_to_rnd_btn)
-
-        self.export_btn = QPushButton("Export Average…")
-        self.export_btn.setObjectName("btn_export")
-        self.export_btn.clicked.connect(self._window.measure_io.export)
-        row.addWidget(self.export_btn)
 
         self.send_to_curator_btn = QPushButton("Send to Curator")
         self.send_to_curator_btn.clicked.connect(lambda: self._window.rnd.send_to_curator())
         self.send_to_curator_btn.setToolTip("Add the current average or variation view to Curator.")
         row.addWidget(self.send_to_curator_btn)
+
+        self.export_btn = QPushButton("Export Average…")
+        self.export_btn.setObjectName("btn_export")
+        self.export_btn.clicked.connect(self._window.measure_io.export)
+        row.addWidget(self.export_btn)
 
         self.upload_btn = QPushButton("Upload to Squiglink")
         self.upload_btn.setObjectName("btn_upload")

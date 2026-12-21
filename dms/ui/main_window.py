@@ -27,13 +27,11 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QKeySequenceEdit,
     QLabel,
-    QLayout,
     QLineEdit,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
     QScrollArea,
-    QSizePolicy,
     QStatusBar,
     QTabWidget,
     QTextEdit,
@@ -80,7 +78,6 @@ from dms.ui.rnd_widget import RnDWidget
 from dms.ui.session_dialog import SessionEditor
 from dms.ui.settings_dialog import SettingsWidget
 from dms.ui.squiglink_controller import SquiglinkController
-from dms.ui.theme_surface import DitherSurface
 from dms.ui.toggle_switch import ToggleSwitch
 from dms.ui.update_check import UpdateCheck
 from dms.version import __version__
@@ -179,12 +176,19 @@ class MainWindow(QMainWindow):
         self.devices.start()
 
     def _build_ui(self) -> None:
+        shell = QWidget(self)
+        shell_layout = QVBoxLayout(shell)
+        shell_layout.setContentsMargins(0, 0, 0, 0)
+        shell_layout.setSpacing(0)
+
+        self._top_nav_bar = self._build_tab_header()
+        shell_layout.addWidget(self._top_nav_bar)
+
         self._tabs = QTabWidget()
-        self.setCentralWidget(self._tabs)
-        self._tabs.setCornerWidget(
-            self._build_tab_header(),
-            Qt.Corner.TopLeftCorner,
-        )
+        self._tabs.tabBar().hide()
+        shell_layout.addWidget(self._tabs, 1)
+        self.setCentralWidget(shell)
+
         self._plots = MeasureWorkspace()
         self._plots.measurement_files_dropped.connect(self.measure.import_dropped_measurement_files)
         self._plots.selection_changed.connect(self.measure.on_two_channel_selection_changed)
@@ -203,7 +207,9 @@ class MainWindow(QMainWindow):
             notes_expanded=bool(self._settings.get("rnd_notes_expanded")),
             splitter_ratio=float(self._settings.get("rnd_splitter_ratio") or 0.5),
         )
-        self._tabs.addTab(self._rnd_widget, "R&&D")
+        self._rnd_widget.hide()
+        self.measure_tab.set_sidebar_widget(self._rnd_widget.configure_for_sidebar())
+        self._rnd_widget.overlay_changed.connect(self._sync_sidebar_overlays)
 
         self._curator_widget = CuratorWidget(
             theme=self._theme_controller.theme,
@@ -286,13 +292,21 @@ class MainWindow(QMainWindow):
         self._present_window = window
         return window
 
-    def _on_tab_changed(self, _index: int) -> None:
+    def _on_tab_changed(self, index: int) -> None:
+        self._sync_nav_buttons(index)
         self._close_inputs_overlay()
         self._close_metadata_overlay()
         if self._tabs.currentWidget() is not self.measure_tab:
             self.measure.stop_channel_balance()
         if self._tabs.currentWidget() is self._settings_scroll:
             self._settings_widget.refresh_from_settings()
+
+    def _sync_nav_buttons(self, index: int) -> None:
+        buttons = getattr(self, "_nav_tab_buttons", ())
+        for idx, btn in enumerate(buttons):
+            btn.blockSignals(True)
+            btn.setChecked(idx == index)
+            btn.blockSignals(False)
 
     def _toggle_inputs_overlay(self) -> None:
         if self._inputs_overlay_open:
@@ -340,13 +354,12 @@ class MainWindow(QMainWindow):
         self.measure_tab.inputs_overlay.raise_()
 
     def _inputs_overlay_geometry(self, height: int) -> QRect:
-        anchor = self._inputs_btn.mapTo(
-            self._tabs,
-            self._inputs_btn.rect().bottomLeft(),
+        anchor = self._tabs.mapFromGlobal(
+            self._inputs_btn.mapToGlobal(self._inputs_btn.rect().bottomLeft())
         )
-        width = min(520, max(360, self._tabs.width() - 16))
+        width = min(480, max(360, self._tabs.width() - 16))
         x = min(max(8, anchor.x()), max(8, self._tabs.width() - width - 8))
-        y = anchor.y() + 6
+        y = max(6, anchor.y() + 6)
         available_height = max(0, self._tabs.height() - y - 8)
         return QRect(x, y, width, min(max(0, int(height)), available_height))
 
@@ -393,13 +406,12 @@ class MainWindow(QMainWindow):
         self._metadata_overlay.raise_()
 
     def _metadata_overlay_geometry(self, height: int) -> QRect:
-        anchor = self._metadata_btn.mapTo(
-            self._tabs,
-            self._metadata_btn.rect().bottomLeft(),
+        anchor = self._tabs.mapFromGlobal(
+            self._metadata_btn.mapToGlobal(self._metadata_btn.rect().bottomLeft())
         )
-        width = min(580, max(440, self._tabs.width() - 16))
+        width = min(560, max(440, self._tabs.width() - 16))
         x = min(max(8, anchor.x()), max(8, self._tabs.width() - width - 8))
-        y = anchor.y() + 6
+        y = max(6, anchor.y() + 6)
         available_height = max(0, self._tabs.height() - y - 8)
         return QRect(x, y, width, min(max(0, int(height)), available_height))
 
@@ -528,50 +540,67 @@ class MainWindow(QMainWindow):
             return
         self.measure.on_fail()
 
+    def _sync_sidebar_overlays(self) -> None:
+        if hasattr(self, "measure_compare"):
+            self.measure_compare.sync_layers()
+
     def _shortcut_switch_tab(self, action: str) -> None:
+        if action == "tab_rnd":
+            self._tabs.setCurrentIndex(0)
+            self.measure_tab.set_sidebar_visible(True)
+            return
         tab_map = {
             "tab_measure": 0,
-            "tab_rnd": 1,
-            "tab_curator": 2,
-            "tab_automation": 3,
-            "tab_settings": 4,
+            "tab_curator": 1,
+            "tab_automation": 2,
+            "tab_settings": 3,
         }
         index = tab_map.get(action)
         if index is not None and 0 <= index < self._tabs.count():
             self._tabs.setCurrentIndex(index)
 
     def _build_tab_header(self) -> QWidget:
-        header = DitherSurface()
-        header.setObjectName("tab_header_controls")
-        header.setSizePolicy(
-            QSizePolicy.Policy.Fixed,
-            QSizePolicy.Policy.Fixed,
-        )
+        header = QFrame()
+        header.setObjectName("top_nav_bar")
+        header.setFixedHeight(48)
         row = QHBoxLayout(header)
-        row.setContentsMargins(6, 0, 8, 0)
-        row.setSpacing(6)
-        row.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        row.setContentsMargins(12, 6, 12, 6)
+        row.setSpacing(8)
 
-        self._inputs_btn = QPushButton("Inputs")
-        self._inputs_btn.setObjectName("btn_inputs")
-        self._inputs_btn.setRole("primary")
-        self._inputs_btn.setProperty("emphasized", True)
-        self._inputs_btn.setProperty("darkAccentColor", "#A970FF")
-        self._inputs_btn.setFixedHeight(30)
-        self._inputs_btn.clicked.connect(self._toggle_inputs_overlay)
-        row.addWidget(self._inputs_btn)
+        # Primary workspaces (left)
+        switcher = QWidget()
+        switcher.setObjectName("workspace_switcher")
+        sw_layout = QHBoxLayout(switcher)
+        sw_layout.setContentsMargins(3, 3, 3, 3)
+        sw_layout.setSpacing(2)
 
+        self._nav_tab_buttons: list[QPushButton] = []
+        for idx, label in enumerate(("Measure", "Curator")):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setChecked(idx == 0)
+            btn.setProperty("navSegment", True)
+            btn.setFixedHeight(28)
+            btn.clicked.connect(lambda _checked=False, i=idx: self._tabs.setCurrentIndex(i))
+            sw_layout.addWidget(btn)
+            self._nav_tab_buttons.append(btn)
+        row.addWidget(switcher, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        row.addStretch(1)
+
+        # Session context & hardware controls (center-right)
         self._metadata_btn = QPushButton("Headphone Metadata…")
         self._metadata_btn.setObjectName("btn_metadata")
         self._metadata_btn.setFixedHeight(30)
+        self._metadata_btn.setToolTip("Edit headphone brand, model, rig, and session metadata")
         self._metadata_btn.clicked.connect(self._toggle_metadata_overlay)
-        row.addWidget(self._metadata_btn)
+        row.addWidget(self._metadata_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        self._clear_metadata_btn = QPushButton("Clear Metadata")
-        self._clear_metadata_btn.setObjectName("btn_danger")
-        self._clear_metadata_btn.setFixedHeight(30)
-        self._clear_metadata_btn.clicked.connect(self._clear_metadata)
-        row.addWidget(self._clear_metadata_btn)
+        self._inputs_btn = QPushButton("Inputs")
+        self._inputs_btn.setObjectName("btn_inputs")
+        self._inputs_btn.setFixedHeight(30)
+        self._inputs_btn.clicked.connect(self._toggle_inputs_overlay)
+        row.addWidget(self._inputs_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self._bluetooth_mode_toggle = ToggleSwitch("Bluetooth")
         self._bluetooth_mode_toggle.setFixedHeight(30)
@@ -581,7 +610,23 @@ class MainWindow(QMainWindow):
             "Bluetooth latency and jitter paths."
         )
         self._bluetooth_mode_toggle.stateChanged.connect(self.devices.on_bluetooth_mode_changed)
-        row.addWidget(self._bluetooth_mode_toggle)
+        row.addWidget(self._bluetooth_mode_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        divider = QFrame()
+        divider.setObjectName("top_nav_divider")
+        divider.setFixedHeight(20)
+        row.addWidget(divider, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        # Secondary utility views (far right)
+        for idx, label in ((2, "Automation"), (3, "Settings")):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setProperty("navUtility", True)
+            btn.setFixedHeight(30)
+            btn.clicked.connect(lambda _checked=False, i=idx: self._tabs.setCurrentIndex(i))
+            row.addWidget(btn, 0, Qt.AlignmentFlag.AlignVCenter)
+            self._nav_tab_buttons.append(btn)
+
         self._refresh_session_labels()
         return header
 
@@ -690,6 +735,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._metadata_editor, 1)
 
         actions = QHBoxLayout()
+        self._clear_metadata_btn = QPushButton("Clear Metadata")
+        self._clear_metadata_btn.setObjectName("btn_danger")
+        self._clear_metadata_btn.clicked.connect(self._clear_metadata)
+        actions.addWidget(self._clear_metadata_btn)
         actions.addStretch(1)
         close_button = QPushButton("Close")
         close_button.clicked.connect(self._close_metadata_overlay)
@@ -878,6 +927,14 @@ class MainWindow(QMainWindow):
     def _refresh_session_labels(self) -> None:
         if not hasattr(self, "_inputs_btn"):
             return
+        if hasattr(self, "_metadata_btn"):
+            display = self._session.display_name().strip()
+            rig = (self._session.rig or "").strip()
+            if display and display.lower() != "unknown unknown":
+                label = f"{display}  ·  {rig}" if rig and rig.lower() != "unknown rig" else display
+            else:
+                label = "Set Headphone…"
+            self._metadata_btn.setText(label.replace("&", "&&"))
         output = (
             self.devices.current_output_device_label()
             if hasattr(self, "measure_tab")

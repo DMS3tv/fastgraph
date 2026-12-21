@@ -15,23 +15,17 @@ from dms.style_tokens import (
     DEFAULT_TRACE_COLORS,
     THEME_DEFINITIONS,
     ThemeTokens,
+    theme_definition,
     tokens_for,
 )
 
-DARK = "dark"
 LIGHT = "light"
-FASTGRAPH_95 = "fastgraph95"
-FASTGRAPH_95_DARK = "fastgraph95_dark"
-HACKERMAN_95 = "hackerman95"
-DITHER = "dither"
-JOEL = "joel"
-JOEL_DARK = "joel_dark"
+DARK = "dark"
 VALID_THEMES = {definition.key for definition in THEME_DEFINITIONS}
 
 
 def normalize_theme(value: object) -> str:
-    value = str(value or "").strip().lower()
-    return value if value in VALID_THEMES else JOEL
+    return theme_definition(value).key
 
 
 def _relative_luminance(color: QColor) -> float:
@@ -97,12 +91,12 @@ def ensure_graph_color(
 
 def theme_colors(theme: str) -> dict[str, str]:
     token = tokens_for(normalize_theme(theme))
-    light = token.name in {LIGHT, JOEL}
+    light = token.name == LIGHT
     return _color_dict(
         token,
-        meter_bg="#e1e5ea" if light else "#111111",
-        meter_mark="#87909c" if light else "#555555",
-        meter_peak="#20252d" if light else "#ffffff",
+        meter_bg="#e6eaf0" if light else "#15181e",
+        meter_mark="#9aa4b2" if light else "#4a5362",
+        meter_peak="#11161d" if light else "#eceff4",
         lowercase=True,
     )
 

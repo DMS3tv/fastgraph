@@ -10,7 +10,6 @@ from PyQt6.QtGui import QColor, QImage
 import dms.curator.export_image as export_image_module
 from dms.curator.export_image import (
     ACCENT_COLOR,
-    DITHER_FOOTER_HEIGHT,
     PLOT_INSET_BOTTOM,
     PLOT_INSET_LEFT,
     PLOT_INSET_RIGHT,
@@ -27,8 +26,8 @@ from dms.curator.export_image import (
     reference_size,
 )
 from dms.curator.models import CurveData, GraphState, LayerState, PreferenceBounds
-from dms.style_tokens import DITHER_TOKENS, THEME_DEFINITIONS
-from dms.theme_colors import DARK, DITHER, FASTGRAPH_95_DARK
+from dms.style_tokens import DARK_TOKENS, THEME_DEFINITIONS
+from dms.theme_colors import DARK, LIGHT
 
 
 class _PenRecorder:
@@ -78,7 +77,7 @@ def test_standard_export_curve_uses_only_solid_stroke(monkeypatch) -> None:
         -10.0,
         10.0,
         trace_index=1,
-        trace_tokens=DITHER_TOKENS,
+        trace_tokens=DARK_TOKENS,
     )
 
     assert painter.widths == [pytest.approx(3.0)]
@@ -154,157 +153,24 @@ def test_export_graph_image_writes_16_by_9_png(make_curator, qapp, tmp_path: Pat
     assert image.height() == 1080
 
 
-def test_fastgraph95_dark_export_uses_classic_frame_and_safe_bottom_margin(
-    make_curator, qapp, tmp_path: Path
-) -> None:
+def test_light_and_dark_exports_produce_valid_images(make_curator, qapp, tmp_path: Path) -> None:
     source = tmp_path / "curve.txt"
     source.write_text("100 1\n1000 2\n", encoding="utf-8")
-    window = make_curator(theme=FASTGRAPH_95_DARK)
-    window.import_files([source])
-    output = tmp_path / "poster-dark.png"
-
-    export_graph_image(
-        window.graph_state,
-        output,
-        size=(1920, 1080),
-        theme=FASTGRAPH_95_DARK,
-    )
-
-    image = QImage(str(output))
-    assert image.pixelColor(1880, 40).name().upper() == "#315B85"
-    assert image.pixelColor(10, 1068).name().upper() == "#3C3C3C"
-    assert image.pixelColor(100, 1018).name().upper() != "#202020"
-    window.close()
+    for theme in (LIGHT, DARK):
+        window = make_curator(theme=theme)
+        window.import_files([source])
+        output = tmp_path / f"poster-{theme}.png"
+        export_graph_image(window.graph_state, output, size=(1920, 1080), theme=theme)
+        image = QImage(str(output))
+        assert image.width() == 1920
+        assert image.height() == 1080
+        window.close()
 
 
-def test_existing_export_themes_keep_matching_classic_and_retro_flags() -> None:
+def test_existing_export_themes_are_modern_non_retro() -> None:
     for definition in THEME_DEFINITIONS:
-        if definition.key == DITHER:
-            continue
-        assert definition.tokens.classic_controls is definition.tokens.retro_graph
-
-
-def test_dither_export_uses_tokens_and_excludes_gold_accent(
-    make_curator, qapp, tmp_path: Path
-) -> None:
-    source = tmp_path / "dither-curve.txt"
-    source.write_text("100 1\n1000 2\n", encoding="utf-8")
-    window = make_curator(theme=DITHER)
-    window.import_files([source])
-    window.graph_state.export_text.title = "Dither Export"
-    window.graph_state.export_text.fixture = "Fixture"
-    output = tmp_path / "poster-dither.png"
-
-    export_graph_image(
-        window.graph_state,
-        output,
-        size=(1920, 1080),
-        theme=DITHER,
-    )
-
-    image = QImage(str(output)).convertToFormat(QImage.Format.Format_RGBA8888)
-    assert image.pixelColor(10, 1068).name().upper() == DITHER_TOKENS.text
-    assert image.pixelColor(0, 0).name().upper() == DITHER_TOKENS.text
-    assert image.pixelColor(1919, 117).name().upper() == DITHER_TOKENS.text
-    assert image.pixelColor(100, 124).name().upper() == DITHER_TOKENS.background
-    assert image.pixelColor(200, 200).name().upper() == DITHER_TOKENS.plot_bg
-    assert image.pixelColor(1800, 1018).name().upper() == DITHER_TOKENS.text
-
-    bits = image.constBits()
-    bits.setsize(image.sizeInBytes())
-    rows = np.frombuffer(bits, dtype=np.uint8).reshape(image.height(), image.bytesPerLine())
-    pixels = rows[:, : image.width() * 4].reshape(image.height(), image.width(), 4)
-    gold = np.array(QColor(ACCENT_COLOR).getRgb()[:3], dtype=np.uint8)
-    assert not np.any(np.all(pixels[:, :, :3] == gold, axis=2))
-    window.close()
-
-
-def test_dither_export_masthead_is_filled_with_knocked_out_text(qapp, tmp_path: Path) -> None:
-    state = GraphState()
-    state.export_text.title = "Test Masthead"
-    state.export_text.fixture = "711 Fixture"
-    output = tmp_path / "masthead.png"
-    export_graph_image(state, output, size=(1920, 1080), theme=DITHER)
-
-    image = QImage(str(output)).convertToFormat(QImage.Format.Format_RGBA8888)
-    block = DITHER_TOKENS.text
-    knockout = QColor(DITHER_TOKENS.background).rgba()
-    assert image.pixelColor(0, 0).name().upper() == block
-    assert image.pixelColor(1919, 0).name().upper() == block
-    assert image.pixelColor(0, 117).name().upper() == block
-    assert image.pixelColor(1919, 117).name().upper() == block
-    assert (
-        sum(
-            image.pixelColor(x, y).rgba() == knockout
-            for y in range(20, 100)
-            for x in range(30, 1890)
-        )
-        > 500
-    )
-    assert image.pixelColor(100, 124).name().upper() == DITHER_TOKENS.background
-
-
-def test_dither_export_footer_is_square_filled_and_uses_knockout_text(qapp, tmp_path: Path) -> None:
-    state = GraphState()
-    state.export_text.hrtf_note = "Test Fixture"
-    state.export_text.notes = ""
-    output = tmp_path / "footer.png"
-    export_graph_image(state, output, size=(1920, 1080), theme=DITHER)
-
-    image = QImage(str(output)).convertToFormat(QImage.Format.Format_RGBA8888)
-    footer_top = image.height() - int(DITHER_FOOTER_HEIGHT)
-    ink = QColor(DITHER_TOKENS.text).rgba()
-    knockout = QColor(DITHER_TOKENS.background).rgba()
-
-    assert all(image.pixelColor(x, footer_top).rgba() == ink for x in range(image.width()))
-    assert all(image.pixelColor(x, image.height() - 1).rgba() == ink for x in range(image.width()))
-    assert all(
-        image.pixelColor(0, y).rgba() == ink
-        and image.pixelColor(image.width() - 1, y).rgba() == ink
-        for y in range(footer_top, image.height())
-    )
-
-    text_pixels = [
-        (x, y)
-        for y in range(footer_top + 1, image.height() - 1)
-        for x in range(1, image.width() - 1)
-        if image.pixelColor(x, y).rgba() == knockout
-    ]
-    assert text_pixels
-    assert 40 <= min(x for x, _y in text_pixels) <= 45
-    assert max(x for x, _y in text_pixels) < image.width() - 40
-    assert min(y for _x, y in text_pixels) > footer_top
-    assert max(y for _x, y in text_pixels) < image.height() - 1
-
-
-def test_dither_export_bounds_density_varies_from_edge_to_center(qapp, tmp_path: Path) -> None:
-    freqs = np.array([20.0, 20000.0])
-    state = GraphState(y_min=-10.0, y_max=10.0)
-    state.bounds = PreferenceBounds(
-        enabled=True,
-        upper=CurveData(kind="fr", freqs=freqs, mag_db=np.array([5.0, 5.0])),
-        lower=CurveData(kind="fr", freqs=freqs, mag_db=np.array([-5.0, -5.0])),
-    )
-    output = tmp_path / "bounds-dither.png"
-    export_graph_image(state, output, size=(800, 600), theme=DITHER)
-
-    image = QImage(str(output)).convertToFormat(QImage.Format.Format_RGBA8888)
-    ink = QColor(DITHER_TOKENS.plot_grid).rgba()
-    plot_rect = _poster_plot_rect(state, (800, 600))
-    upper_y = round(_y_for_db(plot_rect, 5.0, state.y_min, state.y_max))
-    lower_y = round(_y_for_db(plot_rect, -5.0, state.y_min, state.y_max))
-    center_y = round(_y_for_db(plot_rect, 0.0, state.y_min, state.y_max))
-
-    def coverage(y_start: int, y_stop: int) -> int:
-        return sum(
-            image.pixelColor(x, y).rgba() == ink
-            for y in range(y_start, y_stop)
-            for x in range(140, 640)
-        )
-
-    near_edges = coverage(upper_y + 2, upper_y + 10) + coverage(lower_y - 10, lower_y - 2)
-    center = 2 * coverage(center_y - 4, center_y + 4)
-    assert near_edges > center * 2
+        assert not definition.tokens.classic_controls
+        assert not definition.tokens.retro_graph
 
 
 def test_export_uses_gold_accent_constant() -> None:

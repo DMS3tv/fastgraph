@@ -24,7 +24,6 @@ from dms.graph_display import (
 from dms.processing import F_REF, VariationBand, smooth_fractional_octave
 from dms.style_tokens import tokens_for
 from dms.theme_colors import (
-    FASTGRAPH_95,
     LIGHT,
     colors_for,
     ensure_graph_color,
@@ -234,11 +233,7 @@ class DualPlotWidget(QWidget):
             background = colors_for(self._theme, brand_mode=True)["plot_bg"]
         else:
             custom_palette = tokens_for(self._theme).trace_palette
-            base = (
-                theme_trace_palette(self._theme)[0]
-                if custom_palette
-                else ("#000080" if self._theme == FASTGRAPH_95 else _GOLD)
-            )
+            base = theme_trace_palette(self._theme)[0] if custom_palette else _GOLD
             background = theme_colors(self._theme)["plot_bg"]
         return ensure_graph_color(base, background).name()
 
@@ -247,8 +242,6 @@ class DualPlotWidget(QWidget):
         colors = colors_for(self._theme, brand_mode=self._brand_mode)
         if self._brand_mode or tokens_for(self._theme).trace_palette:
             base = theme_trace_palette(self._theme, brand_mode=self._brand_mode)[1]
-        elif self._theme == FASTGRAPH_95:
-            base = "#000080"
         else:
             base = QColor(*(_TEAL_LIGHT if self._uses_light_plot() else _TEAL))
         return ensure_graph_color(base, colors["plot_bg"]).name()
@@ -270,7 +263,7 @@ class DualPlotWidget(QWidget):
         )
 
     def _uses_light_plot(self) -> bool:
-        return self._theme in {LIGHT, FASTGRAPH_95}
+        return self._theme == LIGHT
 
     def _uses_retro_steps(self) -> bool:
         return uses_retro_steps(self._theme, brand_mode=self._brand_mode)

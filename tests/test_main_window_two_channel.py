@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QSizePolicy, QStyle, QStyleOptionButton
 
 import dms.ui.measure_controller as measure_controller_module
 from dms.measure_queue import QueueState
-from dms.theme_colors import DARK, DITHER, FASTGRAPH_95, FASTGRAPH_95_DARK, HACKERMAN_95, LIGHT
+from dms.theme_colors import DARK, LIGHT
 from dms.two_channel import TwoChannelCurvePair
 from dms.ui.main_window import MainWindow
 
@@ -144,10 +144,6 @@ def test_measure_submode_segments_keep_text_width_in_all_display_profiles(
     profiles = (
         (DARK, False),
         (LIGHT, False),
-        (FASTGRAPH_95, False),
-        (FASTGRAPH_95_DARK, False),
-        (HACKERMAN_95, False),
-        (DITHER, False),
         (DARK, True),
     )
     for theme, brand_mode in profiles:

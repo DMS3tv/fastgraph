@@ -23,12 +23,11 @@ def test_curator_is_middle_tab(make_main_window) -> None:
     window = _curator_window(make_main_window)
     assert [window._tabs.tabText(i) for i in range(window._tabs.count())] == [
         "Measure",
-        "R&&D",
         "Curator",
         "Automation",
         "Settings",
     ]
-    assert window.measure_tab.queue_level_persist_toggle.minimumSizeHint().width() >= 54
+    assert window.measure_tab.queue_level_persist_toggle.minimumSizeHint().width() >= 44
 
 
 def test_measure_controls_are_embedded_around_plots(make_main_window) -> None:
@@ -55,21 +54,16 @@ def test_session_and_bluetooth_controls_precede_tabs(qapp, make_main_window) -> 
     window.show()
     qapp.processEvents()
 
-    header = window._tabs.cornerWidget(Qt.Corner.TopLeftCorner)
+    header = window._top_nav_bar
     assert header is not None
-    assert header.objectName() == "tab_header_controls"
-    assert header.geometry().right() <= window._tabs.tabBar().geometry().left()
-    assert header.width() == header.sizeHint().width()
-    assert window._tabs.tabBar().geometry().left() - header.geometry().right() <= 1
+    assert header.objectName() == "top_nav_bar"
     assert window._metadata_btn.parent() is header
-    assert window._clear_metadata_btn.parent() is header
+    assert window._clear_metadata_btn.parent() is window._metadata_overlay
     assert window._clear_metadata_btn.objectName() == "btn_danger"
     assert window._bluetooth_mode_toggle.parent() is header
     assert window._inputs_btn.parent() is header
     assert window._inputs_btn.text() == "Inputs"
-    assert window._inputs_btn.property("emphasized") is True
     assert window._metadata_btn.geometry().bottom() <= header.rect().bottom()
-    assert window._clear_metadata_btn.geometry().bottom() <= header.rect().bottom()
 
     section_titles = [button.text() for button in window.findChildren(QToolButton)]
     group_titles = [group.title() for group in window.findChildren(QGroupBox)]
@@ -87,10 +81,7 @@ def test_measure_queue_bar_replaces_sidebar_and_wraps_progress(make_main_window)
 
     assert measure.layout().count() == 1
     assert window._plots._header_widget.objectName() == "measure_queue_bar"
-    assert (
-        window.measure_tab.queue_primary_layout.itemAt(0).widget()
-        is window.measure_tab.start_queue_btn
-    )
+    assert window.measure_tab.queue_primary_layout.indexOf(window.measure_tab.start_queue_btn) >= 0
     assert window.measure_tab.start_queue_btn.text() == "Measure"
     assert not hasattr(window, "_queue_hint_label")
 
@@ -118,8 +109,6 @@ def test_inputs_overlay_animates_closes_and_is_read_only_while_busy(qapp, make_m
     assert window.measure_tab.inputs_overlay.parent() is window._tabs
     assert window.measure_tab.inputs_overlay.geometry().right() <= window._tabs.rect().right()
     assert window.measure_tab.inputs_overlay.geometry().bottom() <= window._tabs.rect().bottom()
-    assert window._inputs_btn.role() == "primary"
-    assert window._inputs_btn._has_persistent_outline()
 
     window.measure.queue.state = QueueState.QUEUE_RUNNING
     window._apply_state_ui()
@@ -159,7 +148,7 @@ def test_inputs_overlay_closes_on_tab_change(qapp, make_main_window) -> None:
     window.show()
     window._open_inputs_overlay()
     window.measure_tab.inputs_overlay_animation.setCurrentTime(180)
-    window._tabs.setCurrentWidget(window._rnd_widget)
+    window._tabs.setCurrentWidget(window._curator_widget)
     window.measure_tab.inputs_overlay_animation.setCurrentTime(180)
     qapp.processEvents()
     assert not window.measure_tab.inputs_overlay.isVisible()

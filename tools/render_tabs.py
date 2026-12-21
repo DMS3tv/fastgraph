@@ -127,8 +127,8 @@ for index in range(window._tabs.count()):
     elif widget is window._curator_widget:
         tabs["curator"] = index
 
-for theme in ("dark", "fastgraph95", "dither"):
-    controller.set_theme(theme, persist=False)
+for theme in ("light", "dark"):
+    controller.set_theme(theme)
     pump(0.8)
     for name, index in tabs.items():
         window._tabs.setCurrentIndex(index)
@@ -156,8 +156,8 @@ second = float(np.interp(tape_x, x2, y2))
 overlay.tape_click((tape_x, first + 0.3))
 overlay.tape_click((tape_x, second - 0.3))
 present._crosshair_toggle.setChecked(True)
-for theme in ("dark", "fastgraph95", "dither"):
-    controller.set_theme(theme, persist=False)
+for theme in ("light", "dark"):
+    controller.set_theme(theme)
     present.resize(1600, 1000)
     pump(1.2)
     hover = overlay.data_to_widget(np.log10(700.0), 9.0)

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PyQt6.QtCore import QRect, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -239,8 +239,11 @@ class GraphStage(QWidget):
         self._on_text_changed = on_text_changed
 
         self.title_input = QLineEdit(state.export_text.title, self)
+        self.title_input.setPlaceholderText("Graph title…")
         self.fixture_input = QLineEdit(state.export_text.fixture, self)
+        self.fixture_input.setPlaceholderText("Fixture / rig note…")
         self.hrtf_note_input = QLineEdit(state.export_text.hrtf_note, self)
+        self.hrtf_note_input.setPlaceholderText("Footer / HRTF note…")
         for widget in (self.title_input, self.fixture_input, self.hrtf_note_input):
             widget.textChanged.connect(self._on_text_changed)
             widget.setObjectName("viewportTextInput")
@@ -745,7 +748,6 @@ class CuratorWidget(QWidget):
         self._graph_frame = self._graph_stage.graph_frame
         self._graph_frame.setMinimumHeight(430)
         self._graph_stage.setMinimumHeight(540)
-        splitter.addWidget(self._graph_stage)
         controls_scroll = QScrollArea()
         controls_scroll.setObjectName("curatorControlsScroll")
         controls_scroll.setWidgetResizable(True)
@@ -755,9 +757,10 @@ class CuratorWidget(QWidget):
         controls_scroll.setWidget(self._build_panel())
         self._controls_scroll = controls_scroll
         splitter.addWidget(controls_scroll)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
-        splitter.setSizes([1100, 500])
+        splitter.addWidget(self._graph_stage)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([420, 1100])
 
     def _build_panel(self) -> QWidget:
         panel = DitherSurface()
@@ -792,8 +795,7 @@ class CuratorWidget(QWidget):
         import_layout.addLayout(add_row)
         self._layer_list = QListWidget()
         self._layer_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        if self._present:
-            self._layer_list.setMinimumHeight(240)
+        self._layer_list.setMinimumHeight(240 if self._present else 180)
         self._layer_list.currentItemChanged.connect(self._on_layer_selected)
         self._layer_list.itemSelectionChanged.connect(self._sync_combine_button)
         import_layout.addWidget(self._layer_list, 1)
@@ -1276,7 +1278,9 @@ class CuratorWidget(QWidget):
                 swatch_color=ensure_graph_color(layer.color, self._state.background).name(),
                 swatch_border=swatch_border,
             )
-            item.setSizeHint(row.sizeHint())
+            row.adjustSize()
+            hint = row.sizeHint()
+            item.setSizeHint(QSize(hint.width(), max(hint.height() + 6, 82)))
             self._layer_list.addItem(item)
             self._layer_list.setItemWidget(item, row)
             item.setSelected(layer.id in selected_ids)

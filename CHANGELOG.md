@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Delta view across every two-channel viewport.** In two-channel mode, delta
+  view now replaces the averages of both bottom channels and the combined
+  viewport with each one's measurement − target, and the pane titles say Delta.
+  Delta panes use the same pinned ±12 dB window as the single-channel delta
+  view and take priority over the Variation band. Exported averages keep
+  carrying the raw measurement, as before.
+
 ## [0.6.0] - 2026-12-20
 
 A major interface overhaul that simplifies FastGraph into a calm, modern

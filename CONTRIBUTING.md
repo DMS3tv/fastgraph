@@ -42,7 +42,7 @@ formatting commit is listed in `.git-blame-ignore-revs`; run
 - **Size limits.** ruff enforces a complexity of 15 and 80 statements per
   function. A flat dispatcher may carry a `noqa` with a reason.
 - **Records.** `CHANGELOG.md` Unreleased gets a bullet per user-visible
-  change. `docs/MASTER_PLAN.md` is the engineering progress log.
+  change. Architectural decisions live in `docs/adr/`.
 
 ## Layout
 

@@ -31,7 +31,7 @@ values. The generator starts at a 500 Hz sine and uses the current Measure
 output level. Fastgraph stops the generator when the mode, tab, or audio device
 changes and when the application closes.
 
-Current beta version: `0.5.0`
+Current beta version: `0.6.0`
 
 ## Release Notes
 
@@ -76,60 +76,38 @@ them as kept curves without live fixture hardware. Files should contain two
 columns: frequency in Hz and magnitude in dB. Whitespace- or comma-delimited
 REW-style text is accepted; comments/header rows are skipped when possible.
 
-## Measure, R&D, Curator, Automation, and Settings Tabs
+## Measure, Curator, Automation, and Settings
 
-The **Measure** tab contains the normal measurement interface. The animated
-input glow, bottom-view controls, Undo, and the guarded Clear All action sit
-between its two plots. Export directory, TXT export, Curator transfer, and the
-mode-specific upload or batch-export action sit below the bottom plot. **Send
-to R&D** sends one average as an ungrouped R&D measurement, or sends all kept
-curves from the Var view into one Var-enabled R&D group. **Send to Curator**
-adds the selected average or variation view to Curator. Both transfers keep
-source data unchanged and retain active HRTF selection as an editable setting.
+The top navigation bar puts the two primary workspaces—**Measure** and
+**Curator**—on the left, with the active headphone/rig metadata badge,
+**Inputs**, **Bluetooth**, **Automation**, and **Settings** on the right.
 
-The tab header keeps the current headphone and rig visible alongside Headphone
-Metadata, Clear Metadata, and Bluetooth mode controls. These application-wide
-controls remain available while moving between Measure, R&D, Curator,
-Automation, and Settings.
+The **Measure** workspace combines live fixture capture with a collapsible left
+**Measurements, Groups & Notes** sidebar (`List` button). The input level
+meter, Variation, Distortion, HRTF, Level, Compare, Undo, and Clear All
+controls sit directly above the plot, while Session, export folder, **Save to
+List**, **Send to Curator**, TXT export, and Squiglink upload (or brand
+**Export All…**) sit below it. Click **Save to List** to snapshot the current
+average or variation sweeps into the left sidebar as an ungrouped measurement
+or named group. Any checked measurement or group in the sidebar overlays
+directly on the main Measure graph alongside live sweeps and Compare
+references, with per-item offsets, drag/drop grouping, collapsible Notes and
+Photos, and `.fastgraph-rnd.json` session save/load with crash recovery.
 
-The **R&D** tab is a single-sweep exploratory measurement workspace. New kept
-measurements default to View 1, can be shown in View 2, and can be grouped for
-product-development comparisons. The measurement list uses compact View 1,
-View 2, Var, and Milestone checkboxes. Groups also support notes, drag/drop
-organization, optional confidence-style variation bands, and additive dB
-offsets. Each measurement can choose its own HRTF from the shared HRTF library
-and can be shifted with its own dB offset. R&D sessions save processed
-measurement curves and workspace state to JSON; raw recordings are not saved.
+The **Curator** workspace is a graph image composition and export tool with a
+matching left-side layer/view panel. It imports and compares two-column
+frequency-response TXT files and six-column Fastgraph variation exports, with
+per-layer visibility, color, offset, and HRTF controls. It also supports
+combined variation layers, optional preference bounds, fixed graph presentation
+controls, and composed PNG export (HD / 1080p / 1440p / 4K). Curator state is
+kept only for the current application launch.
 
 In brand mode (see [Brand plugin](#brand-plugin)), Curator includes a **Clean
 Slate** option. It disables all editable poster text and removes the header,
 guide box, and text footer from the poster PNG. The export keeps the graph and
 brand logo. It also keeps colored layer names when **Show Names** is enabled.
 
-The Curator **View** and **Poster Text** sections can be collapsed below
-the Data list. Curator preserves the layer-list and control-panel scroll
-positions when a layer setting changes.
-
-The R&D workspace starts with an equal list-to-viewport split at every window
-size. Moving the splitter saves the new ratio for later launches.
-
-R&D measurement, input-channel, HRTF, target, and bounds controls share a
-responsive toolbar above the plots. Session and export actions sit below the
-bottom viewport, and the Notes panel can be collapsed to give the measurement
-list more room. The R&D and Measure input-channel selectors stay synchronized.
-Fastgraph also keeps a local recovery copy after R&D changes. Recovery starts
-only after the user handles any recovery data found at startup. Manual Save and
-Load continue to use named `.fastgraph-rnd.json` files and their attachment
-folders.
-
-The **Curator** tab is a graph image generation tool. It imports and compares
-two-column frequency-response TXT files and six-column Fastgraph variation
-exports, with per-layer visibility, color, offset, and HRTF controls. It also
-supports combined variation layers, optional preference bounds, fixed graph
-presentation controls, and composed PNG export. Curator state is kept
-only for the current application launch.
-
-TXT files can also be dropped directly onto Curator. Its right-side layer list
+TXT files can also be dropped directly onto Curator. Its left-side layer list
 supports editable measurement names, while View provides fractional-octave
 smoothing and an optional color-keyed name legend shared by the preview and PNG
 export. Long export titles automatically shrink and elide to stay in frame.
@@ -228,13 +206,10 @@ and labels the level difference and the distance in octaves.
 
 ## Themes
 
-Fastgraph starts with Joel, a minimal black-on-white theme. Open Settings to
-select Joel, Joel Dark, Glow Dark, Glow Light, FastGraph 95, FastGraph 95 Dark,
-Hackerman 95, or Dither. Fastgraph saves the selection and restores it at the
-next start.
-
-Developers can use [`docs/HOW_TO_ADD_THEMES.md`](docs/HOW_TO_ADD_THEMES.md) for
-the theme registry, token, graph, export, test, and visual-review procedure.
+Fastgraph ships with two cohesive, high-contrast themes: **Light** (default)
+and **Dark**. Open **Settings -> Appearance** to switch between them; the
+selection is saved and restored at the next launch. Legacy theme keys from
+older versions migrate automatically to Light or Dark.
 
 ## Brand plugin
 

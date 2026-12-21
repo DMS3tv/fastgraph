@@ -84,7 +84,7 @@ def test_curator_uses_modern_buttons_and_scrolls_small_poster_panel(make_curator
     window.show()
     qapp.processEvents()
 
-    controls_scroll = window._splitter.widget(1)
+    controls_scroll = window._splitter.widget(0)
     assert isinstance(window._export_btn, ModernButton)
     assert controls_scroll.verticalScrollBar().maximum() > 0
     assert window._poster_section.parent() is window.findChild(QWidget, "controlPanel")

@@ -644,7 +644,8 @@ class RndBridge(QObject):
             transferred_count = 1
             transfer_mode = "average"
 
-        self._window._tabs.setCurrentWidget(self._widget)
+        self._window._tabs.setCurrentWidget(self._window.measure_tab)
+        self._window.measure_tab.set_sidebar_visible(True)
         self._window.show_status(
             f"Sent to R&D: {transferred_name} ({transferred_count} measurement"
             f"{'s' if transferred_count != 1 else ''})"
@@ -946,7 +947,8 @@ class RndBridge(QObject):
                         self._widget.photo_store,
                     )
                     self._widget.replace_session(session)
-                    self._window._tabs.setCurrentWidget(self._widget)
+                    self._window._tabs.setCurrentWidget(self._window.measure_tab)
+                    self._window.measure_tab.set_sidebar_visible(True)
                     self.dirty = not session.is_empty()
                     self._restored_recovery_candidate = (
                         candidate if candidate.kind == "deferred" else None

@@ -4,7 +4,7 @@ import numpy as np
 from helpers import ramp_curve
 
 from dms.processing import VariationBand
-from dms.theme_colors import DARK, FASTGRAPH_95, HACKERMAN_95, LIGHT
+from dms.theme_colors import DARK, LIGHT
 from dms.ui.dual_plot_widget import _AVERAGE_TITLE, _DELTA_TITLE, _DELTA_Y_LIMIT_DB, DualPlotWidget
 
 
@@ -109,24 +109,17 @@ def test_plot_theme_change_preserves_curves(qapp) -> None:
     top_count = len(widget._sweep_items)
 
     widget.apply_theme(LIGHT)
-    widget.apply_theme(FASTGRAPH_95)
     assert all(item.opts["antialias"] is True for item in widget._sweep_items)
     assert widget._bot_item is not None and widget._bot_item.opts["antialias"] is True
-    np.testing.assert_array_equal(widget._sweep_items[0].xData, [100.0, 1000.0, 1000.0])
-    np.testing.assert_array_equal(widget._sweep_items[0].yData, [1.0, 1.0, 0.0])
     np.testing.assert_array_equal(widget._kept_curves[0][0], curve[0])
     np.testing.assert_array_equal(widget._kept_curves[0][1], curve[1])
-    widget.apply_theme(HACKERMAN_95)
-    assert widget._bot_item is not None
-    assert widget._bot_item.opts["pen"].color().name().upper() == "#39FF14"
-    np.testing.assert_array_equal(widget._sweep_items[0].xData, [100.0, 1000.0, 1000.0])
     widget.apply_theme(DARK)
 
     assert len(widget._sweep_items) == top_count
     assert all(item.opts["antialias"] is True for item in widget._sweep_items)
     np.testing.assert_array_equal(widget._sweep_items[0].xData, curve[0])
     np.testing.assert_array_equal(widget._sweep_items[0].yData, curve[1])
-    assert widget._bot_plot.backgroundBrush().color().name() == "#1a1a1a"
+    assert widget._bot_plot.backgroundBrush().color().name() == "#13161b"
 
 
 def test_sweeps_average_and_pending_share_one_graph(qapp) -> None:

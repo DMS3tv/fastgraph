@@ -27,16 +27,13 @@ def test_keyboard_shortcuts_dispatch_to_measurement_tabs(make_main_window) -> No
     calls: list[str] = []
     window._shortcut_focus_is_editing = lambda: False
     window.measure.start_queue = lambda: calls.append("measure")
-    window.rnd.start_measurement = lambda: calls.append("rnd")
 
     window._tabs.setCurrentIndex(0)
     window._handle_keyboard_shortcut("start_measurement")
-    window._tabs.setCurrentIndex(1)
-    window._handle_keyboard_shortcut("start_measurement")
     window._handle_keyboard_shortcut("tab_settings")
 
-    assert calls == ["measure", "rnd"]
-    assert window._tabs.currentIndex() == 4
+    assert calls == ["measure"]
+    assert window._tabs.currentIndex() == 3
 
 
 def test_keyboard_shortcuts_ignore_text_editing_focus(make_main_window) -> None:

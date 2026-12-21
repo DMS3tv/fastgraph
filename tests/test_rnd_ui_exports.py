@@ -129,7 +129,7 @@ def test_measure_export_row_has_send_to_rnd_and_compact_directory(make_main_wind
         window.measure_tab.export_btn
     )
     assert window.measure_tab.export_dir_input.minimumWidth() == 140
-    assert window.measure_tab.export_dir_input.maximumWidth() == 240
+    assert window.measure_tab.export_dir_input.maximumWidth() == 220
 
     window.measure_io.sync_export_button()
     assert not window.measure_tab.send_to_rnd_btn.isEnabled()
@@ -195,7 +195,8 @@ def test_measure_average_sends_one_raw_ungrouped_curve_to_rnd(
     assert measurement.hrtf_name == ""
     assert measurement.top_visible is True
     assert measurement.pinned is False
-    assert window._tabs.currentWidget() is window._rnd_widget
+    assert window._tabs.currentWidget() is window.measure_tab
+    assert not window.measure_tab.sidebar_container.isHidden()
     assert window.rnd.dirty is True
     assert recovery_calls == [True]
     assert log_calls == [
@@ -283,7 +284,8 @@ def test_measure_var_sends_all_kept_curves_as_one_group(
     assert not np.shares_memory(session.measurements[0].mag_db, first_mag)
     assert not np.shares_memory(session.measurements[1].mag_db, second_mag)
     assert recovery_calls == [True]
-    assert window._tabs.currentWidget() is window._rnd_widget
+    assert window._tabs.currentWidget() is window.measure_tab
+    assert not window.measure_tab.sidebar_container.isHidden()
 
     first_mag[:] = 99.0
     second_mag[:] = 99.0

@@ -76,14 +76,13 @@ def test_automation_tab_splitter_and_library(make_main_window, tmp_path: Path) -
 
     assert [window._tabs.tabText(i) for i in range(window._tabs.count())] == [
         "Measure",
-        "R&&D",
         "Curator",
         "Automation",
         "Settings",
     ]
     assert isinstance(window._automation_widget, AutomationWidget)
     assert window._automation_widget.splitter.count() == 2
-    assert window._automation_widget.guide_button.objectName() == "btn_danger"
+    assert window._automation_widget.guide_button.isCheckable()
     run_buttons = window._automation_widget.events.findChildren(
         type(window._automation_widget.guide_button), "btn_export"
     )

@@ -59,16 +59,24 @@ class SettingsWidget(QWidget):
         self._build_themes_group(layout)
         self._build_brand_group(layout)
         self._build_sweep_group(layout)
-        self._build_audio_and_safety_groups(layout)
-        self._build_folder_groups(layout)
         layout.addStretch(1)
         root_layout.addWidget(self._settings_column)
         self._build_shortcuts_column()
+        right_layout = self._shortcuts_column.layout()
+        assert isinstance(right_layout, QVBoxLayout)
+        # Insert Audio Tools, Safety, and Folders above the bottom stretch in the right column
+        insert_at = max(0, right_layout.count() - 1)
+        right_extra = QVBoxLayout()
+        right_extra.setContentsMargins(0, 0, 0, 0)
+        right_extra.setSpacing(12)
+        self._build_audio_and_safety_groups(right_extra)
+        self._build_folder_groups(right_extra)
+        right_layout.insertLayout(insert_at, right_extra)
         root_layout.addWidget(self._shortcuts_column)
         root_layout.addStretch(1)
 
     def _build_themes_group(self, layout: QVBoxLayout) -> None:
-        self._themes_group = QGroupBox("Themes")
+        self._themes_group = QGroupBox("Appearance")
         themes_layout = QVBoxLayout(self._themes_group)
         self._theme_button_group = QButtonGroup(self)
         self._theme_buttons: dict[str, QRadioButton] = {}
@@ -86,10 +94,7 @@ class SettingsWidget(QWidget):
             row.addWidget(ThemePreview(definition.key))
             theme_rows_layout.addLayout(row)
         themes_layout.addWidget(self._theme_choice_rows)
-        theme_hint = QLabel(
-            "Theme changes apply immediately. The 95 themes use square controls, "
-            "beveled edges, classic tabs, and no button glow."
-        )
+        theme_hint = QLabel("Theme changes apply immediately across all workspaces.")
         theme_hint.setWordWrap(True)
         theme_hint.setProperty("tone", "muted")
         themes_layout.addWidget(theme_hint)
@@ -213,8 +218,6 @@ class SettingsWidget(QWidget):
         sweep_form.addRow("End Marker Confidence Min", self._end_conf_min)
         sweep_form.addRow("Max Timing Drift", self._timing_drift_max_ms)
         layout.addWidget(self._sweep_group)
-
-    def _build_audio_and_safety_groups(self, layout: QVBoxLayout) -> None:
         tuning_hint = QLabel(
             "Changes save immediately. Buffer size and latency affect reliability on some "
             "systems; end-marker confidence and timing drift apply to Bluetooth measurements."
@@ -223,6 +226,7 @@ class SettingsWidget(QWidget):
         tuning_hint.setProperty("tone", "muted")
         layout.addWidget(tuning_hint)
 
+    def _build_audio_and_safety_groups(self, layout: QVBoxLayout) -> None:
         self._audio_tools_group = QGroupBox("Audio Tools")
         audio_tools_layout = QHBoxLayout(self._audio_tools_group)
         self._calibration_btn = QPushButton("SPL Calibration…")
@@ -248,7 +252,7 @@ class SettingsWidget(QWidget):
         layout.addWidget(self._safety_group)
 
     def _build_folder_groups(self, layout: QVBoxLayout) -> None:
-        self._rnd_group = QGroupBox("R&D Sessions")
+        self._rnd_group = QGroupBox("R&&D Sessions")
         rnd_layout = QVBoxLayout(self._rnd_group)
         rnd_row = QHBoxLayout()
         self._rnd_session_dir = QLineEdit()
@@ -287,7 +291,7 @@ class SettingsWidget(QWidget):
     def _build_shortcuts_column(self) -> None:
         self._shortcuts_column = QWidget()
         self._shortcuts_column.setObjectName("settings_shortcuts_column")
-        self._shortcuts_column.setFixedWidth(420)
+        self._shortcuts_column.setFixedWidth(500)
         shortcuts_layout = QVBoxLayout(self._shortcuts_column)
         shortcuts_layout.setContentsMargins(16, 16, 16, 16)
         shortcuts_layout.setSpacing(12)
@@ -300,7 +304,7 @@ class SettingsWidget(QWidget):
             edit.setClearButtonEnabled(True)
             edit.setToolTip("Click and press the desired shortcut. Clear to disable this shortcut.")
             self._shortcut_edits[action] = edit
-            shortcut_form.addRow(label, edit)
+            shortcut_form.addRow(label.replace("&", "&&"), edit)
         shortcuts_layout.addWidget(self._shortcuts_group)
 
         shortcut_hint = QLabel(

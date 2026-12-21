@@ -1,39 +1,37 @@
 # Changelog
 
-## Unreleased
+## [0.6.0] - 2026-12-20
 
-- **Save confirms the file it will really write.** Measure and R&D session
-  saves widen the typed name with the canonical extension after the dialog
-  accepts it, so the replace confirmation now checks the final path and asks
-  before overwriting it — including when that file is the session's own.
+A major interface overhaul that simplifies FastGraph into a calm, modern
+precision instrument with a unified measurement workspace.
 
-- **Curator export at 4K, with export scaling.** The View section's **Export
-  size** picks HD, 1080p, 1440p or 4K. The poster is laid out once at
-  1920x1080 and scaled onto the canvas, so a larger PNG is the same graph with
-  more pixels rather than a re-flowed one. **Trace width** and **Text size**
-  then thicken the curves or enlarge the titles, tick labels, legend and footer
-  for the export only; the plot, its axes and the data never move. Label boxes
-  grow with the text, the footer steps down instead of being cut off, and a tick
-  label that would collide with its neighbour is dropped. A branded poster keeps
-  the canvas and typography its plugin sets, so these controls are hidden in
-  brand mode. The save dialog's suggested name carries the real canvas either
-  way, the brand poster's size included.
+### Highlights
 
-- **Joel themes.** Two minimal monochrome themes, Joel (black on white) and
-  Joel Dark (white on charcoal): Inter, square corners, no borders, soft grey
-  controls and a solid ink Measure button.
-- **Joel is the default.** New installs start in Joel, and Joel and Joel Dark
-  lead the theme list. The former default themes are renamed Glow Dark and
-  Glow Light; saved selections are unaffected.
-- **One Measure graph.** Single-channel Measure shows one graph: kept sweeps in
-  grey with their average on top in the theme accent, or the variation band when
-  Variation is on. The sweep awaiting Keep or Fail is highlighted on top until
-  you decide. With HRTF on, the sweeps are compensated too. Two-channel Measure
-  is unchanged.
-- **Distortion overlay.** Single-channel Measure now exposes the Distortion
-  switch for THD and 2nd/3rd harmonic curves on a secondary axis. The choice is
-  remembered between launches; harmonic analysis runs only for sweeps with at
-  least 20 dB SNR.
+- **Unified Measure workspace.** Measure and R&D are combined into one
+  workspace with a collapsible left **Measurements, Groups & Notes** sidebar
+  (`List` button). Keep sweeps in the live queue, click **Save to List** to
+  snapshot averages or variation bands into named groups, toggle any group or
+  measurement to overlay it directly on the main graph, and attach notes and
+  photos without leaving Measure.
+- **Redesigned top navigation and left-sidebar Curator.** Primary navigation
+  is now a clean **Measure | Curator** switcher on the left, with live
+  headphone/rig metadata, **Inputs**, **Bluetooth**, **Automation**, and
+  **Settings** on the right. Curator's layer and view inspector now sits on the
+  left to match Measure.
+- **Clean Light and Dark themes.** Replaced the eight legacy themes (Joel,
+  Glow, FastGraph 95, Hackerman 95, Dither) with one cohesive, high-contrast
+  **Light** and **Dark** design system. Saved settings from retired themes
+  migrate automatically.
+- **Curator 4K export and scaling.** Export at HD, 1080p, 1440p, or 4K with
+  independent export-only **Trace width** and **Text size** scaling.
+- **Distortion overlay.** Single-channel Measure exposes the **Distortion**
+  switch for THD and 2nd/3rd harmonic curves on a secondary axis (requires
+  >= 20 dB SNR).
+- **Safer saves and bug fixes.** Session saves confirm before overwriting the
+  resolved canonical path; Compare references and checked sidebar curves
+  coexist cleanly and survive `Clear All`; fixed clipped Curator layer rows,
+  wide-screen toolbar alignment, blocked-signal toggle rendering, unescaped
+  `R&D` mnemonics, and missing-font startup warnings.
 
 ## [0.5.0] - 2026-10-01
 

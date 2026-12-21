@@ -246,14 +246,17 @@ class MeasureCompare(QObject):
         else:
             single.set_target_curve(None)
         colors = self._reference_colors()
-        single.set_reference_layers(
-            [
-                (layer.name, layer.freqs, layer.mag_db, colors[index % len(colors)])
-                for index, layer in enumerate(
-                    self._measure_reference_layers[:_MAX_REFERENCE_LAYERS]
-                )
-            ]
+        compare_layers = [
+            (layer.name, layer.freqs, layer.mag_db, colors[index % len(colors)])
+            for index, layer in enumerate(self._measure_reference_layers[:_MAX_REFERENCE_LAYERS])
+        ]
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        sidebar_layers = (
+            rnd_widget.visible_overlay_layers()
+            if rnd_widget is not None and not self._window.measure.two_channel_enabled
+            else []
         )
+        single.set_reference_layers(compare_layers + sidebar_layers)
 
     def delta_result(
         self,

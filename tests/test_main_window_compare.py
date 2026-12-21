@@ -269,3 +269,39 @@ def test_pending_sweep_stays_highlighted_until_keep(
     measure.queue.state = QueueState.IDLE
     measure.refresh()
     assert plots._pending_item is None
+
+
+def test_sidebar_overlays_coexist_with_compare_references_and_survive_clear_all(
+    make_main_window,
+    tmp_path: Path,
+) -> None:
+    from dms.rnd.models import RnDMeasurement
+
+    window = make_main_window()
+    freqs, mag = _shaped_curve()
+    ref_file = tmp_path / "ref.txt"
+    np.savetxt(ref_file, np.column_stack([freqs, mag + 1.0]), fmt="%.4f %.3f")
+    assert window.measure_compare.load_reference(str(ref_file))
+
+    sidebar_item = RnDMeasurement(
+        id="s1",
+        name="Stock Pads",
+        freqs=freqs,
+        mag_db=mag - 1.0,
+        metadata={"brand": "DMS", "model": "Demo", "rig": "Rig"},
+        rig="Rig",
+        input_device_label="Input",
+        input_channel_index=0,
+        input_channel_label="Ch 1",
+        output_device_label="Output",
+        top_visible=True,
+    )
+    window._rnd_widget.add_measurement(sidebar_item)
+    names = [entry[0] for entry in window._plots.single._reference_layers]
+    assert "ref" in names
+    assert "Stock Pads" in names
+
+    window.measure.discard_all_measurements()
+    names_after_clear = [entry[0] for entry in window._plots.single._reference_layers]
+    assert "ref" in names_after_clear
+    assert "Stock Pads" in names_after_clear

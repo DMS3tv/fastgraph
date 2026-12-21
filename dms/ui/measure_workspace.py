@@ -516,6 +516,7 @@ class MeasureWorkspace(QWidget):
     balance_start_requested = pyqtSignal()
     balance_stop_requested = pyqtSignal()
     balance_parameters_changed = pyqtSignal(str, float, float)
+    time_gate_dragged = pyqtSignal(float, float)
 
     def __init__(self) -> None:
         super().__init__()
@@ -528,6 +529,7 @@ class MeasureWorkspace(QWidget):
         self._stack.addWidget(self.single)
         self._stack.addWidget(self.two)
         self.single.measurement_files_dropped.connect(self.measurement_files_dropped)
+        self.single.time_gate_dragged.connect(self.time_gate_dragged)
         self.two.selection_changed.connect(self.selection_changed)
         self.two.balance_start_requested.connect(self.balance_start_requested)
         self.two.balance_stop_requested.connect(self.balance_stop_requested)
@@ -583,6 +585,18 @@ class MeasureWorkspace(QWidget):
 
     def set_preference_bounds(self, bounds) -> None:
         self.single.set_preference_bounds(bounds)
+
+    def set_time_gate_cutoff(self, cutoff_hz: float | None, label: str = "") -> None:
+        self.single.set_time_gate_cutoff(cutoff_hz, label)
+
+    def set_ir_view_visible(self, visible: bool) -> None:
+        self.single.set_ir_view_visible(visible)
+
+    def set_ir_scale(self, scale: str) -> None:
+        self.single.set_ir_scale(scale)
+
+    def set_impulse_response(self, data, gate=None) -> None:
+        self.single.set_impulse_response(data, gate)
 
     def apply_theme(self, theme: str, brand_mode: bool = False) -> None:
         self.single.apply_theme(theme, brand_mode)

@@ -42,15 +42,20 @@ from dms.processing import (
     F_LOW,
     F_REF,
     GRID_POINTS,
+    GateGeometryResult,
     HarmonicAnalysis,
+    SweepDeconvolution,
+    TimeGate,
     VariationBand,
     absolute_spl_offset_db,
     compute_frequency_response,
     compute_rms_average,
     deconvolve_sweep,
     downsample_to_log_points,
+    gate_from_geometry,
     generate_log_sweep,
     harmonic_responses,
+    impulse_response_view_data,
     normalize_at_1khz,
     percentile_band,
     smooth_fractional_octave,
@@ -138,6 +143,8 @@ class MeasureController(QObject):
         self.sweep_runner = SweepRunner(self)
         self.sweep_runner.idle.connect(self._on_sweep_thread_finished)
         self.kept_distortion: HarmonicAnalysis | None = None
+        self.last_deconvolution: SweepDeconvolution | None = None
+        self._last_spl_offset_db: float | None = None
         self.pass_fail_dialog: PassFailDialog | None = None
         self._active_queue_group_id: str | None = None
         self._active_queue_target: int = 0
@@ -172,6 +179,142 @@ class MeasureController(QObject):
         self._preference_bounds.enabled = enabled
         if hasattr(self._window, "_plots"):
             self._window._plots.set_preference_bounds(self._preference_bounds if enabled else None)
+
+    def time_gate(self) -> TimeGate:
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is None:
+            return TimeGate(enabled=False)
+        return rnd_widget.selected_time_gate()
+
+    def set_time_gate(
+        self,
+        *,
+        enabled: bool | None = None,
+        post_ms: float | None = None,
+        pre_ms: float | None = None,
+    ) -> TimeGate:
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is not None:
+            updated = rnd_widget.apply_gate_to_selected(
+                enabled=enabled,
+                post_ms=post_ms,
+                pre_ms=pre_ms,
+            )
+            if updated is not None:
+                self.sync_time_gate()
+                self.curves_changed.emit(False)
+                return updated
+        self.sync_time_gate()
+        return TimeGate(enabled=False)
+
+    def apply_geometry_gate(
+        self,
+        mic_distance_m: float,
+        speaker_boundary_m: float,
+        mic_boundary_m: float | None = None,
+    ) -> GateGeometryResult:
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is None or rnd_widget.selected_gate_target()[1] is None:
+            raise ValueError("Select a measurement or group in the list first.")
+        result = gate_from_geometry(mic_distance_m, speaker_boundary_m, mic_boundary_m)
+        self._settings.set("measure_gate_mic_distance_m", result.direct_distance_m)
+        self._settings.set("measure_gate_speaker_boundary_m", float(speaker_boundary_m))
+        self._settings.set(
+            "measure_gate_mic_boundary_m",
+            float(speaker_boundary_m if mic_boundary_m is None else mic_boundary_m),
+        )
+        self.set_time_gate(enabled=True, post_ms=result.gate_ms)
+        self._window.show_status(
+            f"Geometry gate applied: {result.gate_ms:.1f} ms ({result.cutoff_hz:.0f} Hz cutoff)."
+        )
+        return result
+
+    def sync_time_gate(self) -> None:
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is not None:
+            _kind, target, deconv = rnd_widget.selected_gate_target()
+            gate = rnd_widget.selected_time_gate()
+        else:
+            target = None
+            deconv = None
+            gate = TimeGate(enabled=False)
+        target_label = target.name if target is not None else ""
+        tab = getattr(self._window, "measure_tab", None)
+        if tab is not None and hasattr(tab, "sync_time_gate_ui"):
+            tab.sync_time_gate_ui(
+                gate,
+                target_label=target_label,
+                has_selection=target is not None,
+                has_ir=deconv is not None,
+            )
+        if hasattr(self._window, "_plots"):
+            if target is not None and gate.enabled:
+                cutoff = gate.cutoff_hz
+                self._window._plots.set_time_gate_cutoff(cutoff, f"Gate: {cutoff:.0f} Hz")
+            else:
+                self._window._plots.set_time_gate_cutoff(None)
+        self.sync_ir_view()
+
+    def ir_view_visible(self) -> bool:
+        return bool(self._settings.get("measure_ir_view_visible"))
+
+    def ir_view_scale(self) -> str:
+        scale = str(self._settings.get("measure_ir_view_scale") or "db").lower()
+        return "linear" if scale == "linear" else "db"
+
+    def on_ir_view_toggled(self, checked: bool) -> None:
+        self._settings.set("measure_ir_view_visible", bool(checked))
+        self.sync_ir_view()
+
+    def on_ir_scale_changed(self, _index: int) -> None:
+        tab = getattr(self._window, "measure_tab", None)
+        combo = getattr(tab, "ir_scale_combo", None)
+        scale = str(combo.currentData() or "db") if combo is not None else "db"
+        self._settings.set("measure_ir_view_scale", "linear" if scale == "linear" else "db")
+        self.sync_ir_view()
+
+    def on_ir_gate_dragged(self, pre_ms: float, post_ms: float) -> None:
+        self.set_time_gate(enabled=True, pre_ms=float(pre_ms), post_ms=float(post_ms))
+
+    def sync_ir_view(self) -> None:
+        visible = self.ir_view_visible()
+        scale = self.ir_view_scale()
+        gate = self.time_gate()
+        tab = getattr(self._window, "measure_tab", None)
+        if tab is not None:
+            toggle = getattr(tab, "ir_view_toggle", None)
+            if toggle is not None:
+                toggle.blockSignals(True)
+                toggle.setChecked(visible)
+                toggle.blockSignals(False)
+            combo = getattr(tab, "ir_scale_combo", None)
+            if combo is not None:
+                combo.blockSignals(True)
+                combo.setCurrentIndex(1 if scale == "linear" else 0)
+                combo.blockSignals(False)
+        plots = getattr(self._window, "_plots", None)
+        if plots is None:
+            return
+        plots.set_ir_scale(scale)
+        plots.set_ir_view_visible(visible)
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        deconv: SweepDeconvolution | None = None
+        if rnd_widget is not None:
+            _kind, target, selected_deconv = rnd_widget.selected_gate_target()
+            deconv = selected_deconv if target is not None else None
+        else:
+            deconv = self.last_deconvolution
+        if deconv is None:
+            plots.set_impulse_response(None, gate)
+            return
+        pre_span = max(5.0, float(gate.pre_ms) + 2.0)
+        post_span = min(320.0, max(30.0, float(gate.post_ms) * 1.5))
+        data = impulse_response_view_data(
+            deconv,
+            pre_ms=pre_span,
+            post_ms=post_span,
+        )
+        plots.set_impulse_response(data, gate)
 
     def on_two_channel_toggled(self, _state: int) -> None:
         if self.queue.state != QueueState.IDLE:
@@ -227,6 +370,7 @@ class MeasureController(QObject):
             not balance and not self.two_channel_enabled
         )
         self._window.measure_tab.bounds_toggle.setVisible(not balance)
+        self._window.measure_tab.gate_menu_btn.setVisible(not balance)
         self._window.measure_tab.hrtf_toggle.setVisible(not balance)
         self._window.measure_tab.hrtf_combo.setVisible(not balance)
         self._window.measure_tab.hrtf_label.setVisible(not balance)
@@ -960,7 +1104,11 @@ class MeasureController(QObject):
         self.close_pass_fail_dialog()
         kept_curve = self.queue.pending_curve
         self.kept_curves.append(kept_curve)
-        list_measurement_id, list_group_id = self._record_measurement_in_list(kept_curve)
+        list_measurement_id, list_group_id = self._record_measurement_in_list(
+            kept_curve,
+            deconv=self.last_deconvolution,
+            spl_offset_db=self._last_spl_offset_db,
+        )
         self.kept_sweep_meta.append(
             {
                 "diagnostics": self.queue.last_diagnostics,
@@ -990,6 +1138,7 @@ class MeasureController(QObject):
         self.recompute_average()
         self.recompute_variation()
         self.update_queue_progress()
+        self.sync_time_gate()
         self.curves_changed.emit(False)
         self._window.measure_io.mark_dirty()
         match = self._window.measure_compare.target_match_message()
@@ -1066,6 +1215,8 @@ class MeasureController(QObject):
         name_override: str | None = None,
         label_suffix: str = "",
         force_group: bool | None = None,
+        deconv: SweepDeconvolution | None = None,
+        spl_offset_db: float | None = None,
     ) -> tuple[str | None, str | None]:
         rnd_widget = getattr(self._window, "_rnd_widget", None)
         if rnd_widget is None:
@@ -1131,6 +1282,10 @@ class MeasureController(QObject):
                     group=group,
                     inherit_default_hrtf=False,
                 )
+                if deconv is not None:
+                    rnd_widget.register_deconvolution(
+                        measurement.id, deconv, spl_offset_db=spl_offset_db
+                    )
                 self._active_queue_group_id = group.id
                 return measurement.id, group.id
             rnd_widget.add_measurement_to_group(
@@ -1138,11 +1293,17 @@ class MeasureController(QObject):
                 existing_group.id,
                 inherit_default_hrtf=False,
             )
+            if deconv is not None:
+                rnd_widget.register_deconvolution(
+                    measurement.id, deconv, spl_offset_db=spl_offset_db
+                )
             return measurement.id, existing_group.id
         rnd_widget.add_measurement_batch(
             [measurement],
             inherit_default_hrtf=False,
         )
+        if deconv is not None:
+            rnd_widget.register_deconvolution(measurement.id, deconv, spl_offset_db=spl_offset_db)
         return measurement.id, None
 
     def sync_from_list_removals(self) -> None:
@@ -1411,6 +1572,16 @@ class MeasureController(QObject):
         bounds_on = self.preference_bounds_enabled()
         self._preference_bounds.enabled = bounds_on
         self._window._plots.set_preference_bounds(self._preference_bounds if bounds_on else None)
+        gate = self.time_gate()
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        has_selected = rnd_widget is not None and rnd_widget.selected_gate_target()[1] is not None
+        if has_selected and gate.enabled:
+            self._window._plots.set_time_gate_cutoff(
+                gate.cutoff_hz, f"Gate: {gate.cutoff_hz:.0f} Hz"
+            )
+        else:
+            self._window._plots.set_time_gate_cutoff(None)
+        self.sync_ir_view()
         self._window.measure_compare.sync_layers()
         delta_on = self._window.measure_compare.delta_view_enabled()
         if self.two_channel_enabled:
@@ -1567,11 +1738,20 @@ class MeasureController(QObject):
         )
         if not with_distortion:
             return (freqs, mag_db), None
+        deconv: SweepDeconvolution | None = None
+        try:
+            deconv = deconvolve_sweep(recording, sweep, fs)
+            self.last_deconvolution = deconv
+            self._last_spl_offset_db = self.spl_offset_db()
+        except Exception as exc:
+            logger.warning(
+                f"Impulse response capture skipped: {exc}", extra={"source": "processing"}
+            )
         distortion: HarmonicAnalysis | None = None
-        if self.distortion_analysis_allowed():
+        if self.distortion_analysis_allowed() and deconv is not None:
             try:
                 distortion = harmonic_responses(
-                    deconvolve_sweep(recording, sweep, fs),
+                    deconv,
                     f_low=_MEASUREMENT_F_MIN,
                     f_high=_MEASUREMENT_F_MAX,
                 )
@@ -1825,6 +2005,8 @@ class MeasureController(QObject):
             self._window.measure_compare.sync_layers()
         self.queue.reset()
         self.kept_distortion = None
+        self.last_deconvolution = None
+        self.sync_ir_view()
         self.update_queue_progress()
         self._window.measure_tab.sweep_progress.setValue(0)
         self._window.measure_io.sync_export_button()

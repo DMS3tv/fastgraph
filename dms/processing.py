@@ -95,6 +95,122 @@ HARMONIC_PEAK_REFINE_SAMPLES = 400
 
 MAX_AUTO_POST_MS = 300.0
 
+GATE_MS_MIN = 0.5
+GATE_MS_MAX = 300.0
+DEFAULT_GATE_MS = 5.0
+GATE_PRE_MS_MIN = 0.2
+GATE_PRE_MS_MAX = 5.0
+DEFAULT_GATE_PRE_MS = 1.0
+
+SPEED_OF_SOUND_MPS = 343.0
+FEET_TO_METERS = 0.3048
+
+
+@dataclass(frozen=True)
+class GateGeometryResult:
+    """First-reflection geometry and resulting time gate parameters."""
+
+    direct_distance_m: float
+    reflected_distance_m: float
+    path_difference_m: float
+    reflection_ms: float
+    gate_ms: float
+    cutoff_hz: float
+
+
+def gate_from_geometry(
+    mic_distance_m: float,
+    speaker_boundary_m: float,
+    mic_boundary_m: float | None = None,
+    *,
+    speed_of_sound_mps: float = SPEED_OF_SOUND_MPS,
+    margin_ms: float = 0.0,
+) -> GateGeometryResult:
+    """Compute the first-reflection time gate from speaker/mic/boundary distances.
+
+    Uses the image-source model: ``reflected = sqrt(d^2 + 4 * h1 * h2)``,
+    where ``d`` is the direct mic distance and ``h1``, ``h2`` are the
+    distances from the speaker and microphone to the nearest reflecting boundary
+    (floor, ceiling, or wall).
+    """
+    d = float(mic_distance_m)
+    h1 = float(speaker_boundary_m)
+    h2 = h1 if mic_boundary_m is None else float(mic_boundary_m)
+    c = float(speed_of_sound_mps)
+    margin = float(margin_ms)
+
+    if d <= 0.0:
+        raise ValueError("Mic distance must be positive.")
+    if h1 <= 0.0 or h2 <= 0.0:
+        raise ValueError("Boundary distances must be positive.")
+    if c <= 0.0:
+        raise ValueError("Speed of sound must be positive.")
+    if margin < 0.0:
+        raise ValueError("Safety margin must be non-negative.")
+    if abs(h1 - h2) > d:
+        raise ValueError("Height difference cannot exceed mic distance.")
+
+    reflected = float(np.sqrt(d * d + 4.0 * h1 * h2))
+    path_diff = reflected - d
+    reflection_ms = (path_diff / c) * 1000.0
+    gate_ms = max(GATE_MS_MIN, min(GATE_MS_MAX, reflection_ms - margin))
+    return GateGeometryResult(
+        direct_distance_m=d,
+        reflected_distance_m=reflected,
+        path_difference_m=path_diff,
+        reflection_ms=reflection_ms,
+        gate_ms=gate_ms,
+        cutoff_hz=gate_ms_to_cutoff_hz(gate_ms),
+    )
+
+
+def gate_ms_to_cutoff_hz(post_ms: float) -> float:
+    """Equivalent lowest valid frequency (Hz) for a gate length in milliseconds."""
+    ms = float(post_ms)
+    if ms <= 0.0:
+        raise ValueError("Gate length (ms) must be positive.")
+    return 1000.0 / ms
+
+
+def cutoff_hz_to_gate_ms(cutoff_hz: float) -> float:
+    """Gate length in milliseconds required to resolve down to ``cutoff_hz``."""
+    hz = float(cutoff_hz)
+    if hz <= 0.0:
+        raise ValueError("Gate cutoff frequency (Hz) must be positive.")
+    return 1000.0 / hz
+
+
+@dataclass(frozen=True)
+class TimeGate:
+    """User-configurable impulse-response time gate.
+
+    When ``enabled`` is ``False``, :meth:`window_kwargs` returns an empty dict
+    so :func:`window_impulse_response` keeps its exact legacy/golden defaults.
+    """
+
+    enabled: bool = False
+    post_ms: float = DEFAULT_GATE_MS
+    pre_ms: float = DEFAULT_GATE_PRE_MS
+    tail_taper_fraction: float = 0.25
+
+    @property
+    def cutoff_hz(self) -> float:
+        return gate_ms_to_cutoff_hz(max(GATE_MS_MIN, min(GATE_MS_MAX, float(self.post_ms))))
+
+    def window_kwargs(self) -> dict[str, float]:
+        if not self.enabled:
+            return {}
+        post_ms = max(GATE_MS_MIN, min(GATE_MS_MAX, float(self.post_ms)))
+        pre_ms = max(GATE_PRE_MS_MIN, min(GATE_PRE_MS_MAX, float(self.pre_ms)))
+        head_taper_ms = min(2.0, 0.5 * pre_ms)
+        tail_taper_ms = min(20.0, max(0.1, float(self.tail_taper_fraction) * post_ms))
+        return {
+            "pre_ms": pre_ms,
+            "post_ms": post_ms,
+            "head_taper_ms": head_taper_ms,
+            "tail_taper_ms": tail_taper_ms,
+        }
+
 
 def _next_pow2(n: int) -> int:
     """Smallest power of two >= ``n`` (at least 1)."""
@@ -352,6 +468,38 @@ def frequency_response_from_ir(
     freqs, mag_db = _ir_spectrum(ir_window, fs, bin_hz_max)
     mask = (freqs >= f_low) & (freqs <= f_high)
     return freqs[mask], mag_db[mask]
+
+
+def impulse_response_view_data(
+    deconv: SweepDeconvolution,
+    *,
+    pre_ms: float = 5.0,
+    post_ms: float = 30.0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Extract normalized impulse-response data around ``deconv.peak_index``.
+
+    Returns ``(times_ms, linear_norm, db_norm)`` where ``0.0 ms`` aligns with
+    the direct peak, ``linear_norm`` is scaled so ``max(|linear_norm|) == 1``,
+    and ``db_norm`` is ``20 * log10(|linear_norm|)`` floored at ``-120 dB``.
+    """
+    ir = np.asarray(deconv.ir, dtype=np.float64)
+    fs = int(deconv.fs)
+    if ir.size == 0 or fs <= 0:
+        empty = np.zeros(0, dtype=np.float64)
+        return empty, empty, empty
+    max_half = max(0, ir.size // 2)
+    n_pre = min(max_half, max(0, int(round(max(0.0, float(pre_ms)) * 1e-3 * fs))))
+    n_post = min(max_half, max(0, int(round(max(0.0, float(post_ms)) * 1e-3 * fs))))
+    idx = np.arange(int(deconv.peak_index) - n_pre, int(deconv.peak_index) + n_post + 1)
+    segment = np.take(ir, idx, mode="wrap")
+    times_ms = np.arange(-n_pre, n_post + 1, dtype=np.float64) / float(fs) * 1000.0
+    peak_abs = float(np.max(np.abs(segment))) if segment.size else 0.0
+    if peak_abs > 0.0:
+        linear_norm = segment / peak_abs
+    else:
+        linear_norm = np.zeros_like(segment)
+    db_norm = 20.0 * np.log10(np.clip(np.abs(linear_norm), 1e-6, None))
+    return times_ms, linear_norm, db_norm
 
 
 @dataclass(frozen=True)

@@ -40,8 +40,10 @@ def test_measure_controls_are_embedded_around_plots(make_main_window) -> None:
         window._plots._header_widget,
         window._plots._between_plots_widget,
         window._plots.single._bot_frame,
+        window._plots.single._ir_frame,
         window._plots._footer_widget,
     ]
+    assert not window._plots.single._ir_frame.isVisible()
     assert not hasattr(window.measure_tab, "clear_btn")
     assert window.measure_tab.bounds_toggle.parent() is window._plots._between_plots_widget
     assert window.measure_tab.level_meter.parent() is window._plots._between_plots_widget

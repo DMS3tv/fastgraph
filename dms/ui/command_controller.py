@@ -459,7 +459,7 @@ class CommandController(QObject):
                 "  settings list | settings get <name> | settings set <name> <value>",
                 "  settings save [<name>|all]",
                 "  measure start [count] [level_db] | measure pass | measure fail | measure cancel",
-                "  measure session save|load <path> | measure target <path>|clear | measure bounds on|off | measure eq [max_filters]",
+                "  measure session save|load <path> | measure target <path>|clear | measure bounds on|off | measure gate off|<ms>ms|<hz>hz | measure eq [max_filters]",
                 "  export average [path] | export variation [path] | export squiglink | export log [path]",
                 "  curator help  (Curator workspace commands)",
             )
@@ -681,6 +681,26 @@ class CommandController(QObject):
             self._window.measure_tab.bounds_toggle.setChecked(enabled)
             self._command_reply(f"Preference bounds {'on' if enabled else 'off'}.")
             return
+        if args[:1] == ["gate"] and len(args) >= 2:
+            if args[1].strip().lower() == "geometry" and len(args) in {4, 5}:
+                mic_m = float(args[2])
+                spk_m = float(args[3])
+                mic_bound_m = float(args[4]) if len(args) == 5 else None
+                result = self._window.measure.apply_geometry_gate(mic_m, spk_m, mic_bound_m)
+                self._command_reply(
+                    f"Geometry gate on: {result.gate_ms:.1f} ms ({result.cutoff_hz:.0f} Hz)."
+                )
+                return
+            if len(args) == 2:
+                self._run_measure_gate_command(args[1])
+                return
+            raise ValueError(
+                "Usage: measure gate off|<value>ms|<value>hz"
+                " | measure gate geometry <mic_m> <spk_boundary_m> [<mic_boundary_m>]"
+            )
+        if args[:1] == ["ir"] and len(args) == 2:
+            self._run_measure_ir_command(args[1])
+            return
         if args[:1] == ["eq"] and len(args) <= 2:
             average = self._window.measure.bottom_curve_for_display_and_export()
             if self._window.measure_compare._measure_target is None:
@@ -698,8 +718,44 @@ class CommandController(QObject):
         raise ValueError(
             "Usage: measure start [count] [level_db]|pass|fail|cancel"
             " | measure session save|load <path> | measure target <path>|clear"
-            " | measure bounds on|off | measure eq [max_filters]"
+            " | measure bounds on|off | measure gate off|<ms>ms|<hz>hz"
+            " | measure eq [max_filters]"
         )
+
+    def _run_measure_gate_command(self, raw_spec: str) -> None:
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is None or rnd_widget.selected_gate_target()[1] is None:
+            raise ValueError("Select a measurement or group in the list first.")
+        spec = raw_spec.strip().lower()
+        if spec == "off":
+            self._window.measure.set_time_gate(enabled=False)
+            self._command_reply("Time gate off.")
+            return
+        from dms.processing import GATE_MS_MAX, GATE_MS_MIN, cutoff_hz_to_gate_ms
+
+        if spec.endswith("ms"):
+            ms = float(spec[:-2])
+        elif spec.endswith("hz"):
+            ms = cutoff_hz_to_gate_ms(float(spec[:-2]))
+        else:
+            raise ValueError("Usage: measure gate off|<value>ms|<value>hz")
+        ms = max(GATE_MS_MIN, min(GATE_MS_MAX, ms))
+        gate = self._window.measure.set_time_gate(enabled=True, post_ms=ms)
+        self._command_reply(f"Time gate on: {gate.post_ms:.1f} ms ({gate.cutoff_hz:.0f} Hz).")
+
+    def _run_measure_ir_command(self, raw_spec: str) -> None:
+        spec = raw_spec.strip().lower()
+        if spec in {"on", "off"}:
+            enabled = spec == "on"
+            self._window.measure.on_ir_view_toggled(enabled)
+            self._command_reply(f"Impulse response view {'on' if enabled else 'off'}.")
+            return
+        if spec in {"db", "linear"}:
+            self._window._settings.set("measure_ir_view_scale", spec)
+            self._window.measure.sync_ir_view()
+            self._command_reply(f"Impulse response scale set to {spec}.")
+            return
+        raise ValueError("Usage: measure ir on|off|db|linear")
 
     def _run_export_command(self, args: list[str]) -> None:
         if not args:

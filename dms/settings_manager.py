@@ -24,6 +24,15 @@ _DEFAULTS: dict[str, Any] = {
     "measure_two_channel_swap_inputs": False,
     "measure_distortion_overlay": False,
     "measure_preference_bounds": False,
+    "measure_time_gate_enabled": False,
+    "measure_time_gate_ms": 5.0,
+    "measure_time_gate_pre_ms": 1.0,
+    "measure_gate_mic_distance_m": 1.0,
+    "measure_gate_speaker_boundary_m": 1.0,
+    "measure_gate_mic_boundary_m": 1.0,
+    "measure_gate_units": "m",
+    "measure_ir_view_visible": False,
+    "measure_ir_view_scale": "db",
     "measure_level_mode": "ref_1khz",
     "windows_advanced_audio_drivers": False,
     "queue_count": 5,
@@ -76,6 +85,11 @@ _FLOAT_KEYS = (
     "end_marker_confidence_min",
     "timing_drift_max_ms",
     "queue_output_level_db",
+    "measure_time_gate_ms",
+    "measure_time_gate_pre_ms",
+    "measure_gate_mic_distance_m",
+    "measure_gate_speaker_boundary_m",
+    "measure_gate_mic_boundary_m",
 )
 _BOOL_TRUE = {"1", "true", "yes", "on", "y", "t"}
 _BOOL_FALSE = {"0", "false", "no", "off", "n", "f", ""}

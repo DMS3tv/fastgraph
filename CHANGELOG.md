@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Non-destructive Time Gating.** Added per-measurement and per-group real-time
+  impulse-response gating via the new **Gate ▾** popover (with linked `ms` / `Hz`
+  cutoff controls, a selection-scoped vertical cutoff marker on the Measure
+  graph, and `measure gate` console commands). Sweeps remain captured ungated so
+  gating can be adjusted or disabled at any time without losing the raw curve.
+- **Impulse Response (IR) view.** Added a collapsible **Impulse Response** pane
+  (`dB (ETC)` and `Linear` scales, hidden by default) with a draggable gate
+  region that updates the frequency response in real time.
+- **Geometry-assisted gating.** Added a **Geometry Helper** inside **Gate ▾**
+  (mic distance and nearest-boundary distances in `m` or `ft`) that calculates
+  the first-reflection arrival time and applies the matching gate in one click.
+- **Trace Arithmetic.** Added **Math…** to the Measurements list sidebar for
+  `A − B`, `A + B`, RMS average, dB average, power sum, magnitude sum, invert,
+  scale, and offset (with optional 1 kHz normalization and log-frequency grid
+  alignment).
+- **Measure toolbar polish.** Reflowed the Measure plot controls into two clean
+  rows and tightened sidebar reorder buttons to `↑` / `↓` so nothing clips at
+  1280×800 in Light or Dark themes.
+
 ## [0.6.0] - 2026-12-20
 
 A major interface overhaul that simplifies FastGraph into a calm, modern

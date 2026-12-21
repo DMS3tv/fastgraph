@@ -152,6 +152,8 @@ class MainWindow(QMainWindow):
             )
         self.measure.restore_hrtf_state()
         self.measure.sync_preference_bounds()
+        self.measure.sync_time_gate()
+        self.measure.sync_ir_view()
         self.measure_compare.restore()
         self.devices.refresh_devices()
         self.devices.start_level_monitor()
@@ -196,6 +198,7 @@ class MainWindow(QMainWindow):
         self._plots.balance_start_requested.connect(self.measure.start_channel_balance)
         self._plots.balance_stop_requested.connect(self.measure.stop_channel_balance)
         self._plots.balance_parameters_changed.connect(self.measure.on_balance_parameters_changed)
+        self._plots.time_gate_dragged.connect(self.measure.on_ir_gate_dragged)
         self.measure_tab = MeasureTab(self, self._settings)
         self._inputs_overlay_open = False
         QApplication.instance().installEventFilter(self)
@@ -211,6 +214,7 @@ class MainWindow(QMainWindow):
         self._rnd_widget.hide()
         self.measure_tab.set_sidebar_widget(self._rnd_widget.configure_for_sidebar())
         self._rnd_widget.overlay_changed.connect(self._sync_sidebar_overlays)
+        self._rnd_widget.selection_changed.connect(self.measure.sync_time_gate)
 
         self._curator_widget = CuratorWidget(
             theme=self._theme_controller.theme,
@@ -808,7 +812,7 @@ class MainWindow(QMainWindow):
         ):
             widget.setEnabled(idle)
 
-        for name in ("session_menu_btn", "compare_menu_btn"):
+        for name in ("session_menu_btn", "compare_menu_btn", "gate_menu_btn"):
             widget = getattr(self.measure_tab, name, None)
             if widget is not None:
                 widget.setEnabled(idle)

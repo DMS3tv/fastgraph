@@ -24,7 +24,16 @@ from dms.graph_display import (
     stipple_trace_pen,
     uses_retro_steps,
 )
-from dms.processing import F_REF, VariationBand, smooth_fractional_octave
+from dms.processing import (
+    F_REF,
+    GATE_MS_MAX,
+    GATE_MS_MIN,
+    GATE_PRE_MS_MAX,
+    GATE_PRE_MS_MIN,
+    TimeGate,
+    VariationBand,
+    smooth_fractional_octave,
+)
 from dms.style_tokens import tokens_for
 from dms.theme_colors import (
     LIGHT,
@@ -161,6 +170,7 @@ def _configure_plot_widget(pw: pg.PlotWidget) -> None:
 
 class DualPlotWidget(QWidget):
     measurement_files_dropped = pyqtSignal(list)
+    time_gate_dragged = pyqtSignal(float, float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -186,6 +196,39 @@ class DualPlotWidget(QWidget):
 
         self._bot_frame = RoundedViewportFrame(self._bot_plot)
         layout.addWidget(self._bot_frame, 1)
+
+        self._ir_plot = _NoWheelPlotWidget(title="Impulse Response (dB)")
+        self._ir_plot.getAxis("bottom").setLabel("Time", units="ms")
+        self._ir_plot.getAxis("bottom").enableAutoSIPrefix(False)
+        self._ir_plot.getAxis("left").setLabel("Level (dB)")
+        self._ir_plot.showGrid(x=True, y=True, alpha=0.15)
+        self._ir_plot.setXRange(-5.0, 30.0, padding=0)
+        self._ir_plot.setYRange(-60.0, 3.0, padding=0)
+        self._setup_plot_context_menu(self._ir_plot, "measure_ir")
+        self._ir_zero_line = pg.InfiniteLine(
+            pos=0.0,
+            angle=90,
+            pen=pg.mkPen(color=(80, 80, 80), style=Qt.PenStyle.DashLine),
+        )
+        self._ir_plot.addItem(self._ir_zero_line)
+        self._ir_frame = RoundedViewportFrame(self._ir_plot)
+        self._ir_frame.setMinimumHeight(170)
+        self._ir_frame.setMaximumHeight(240)
+        self._ir_frame.setVisible(False)
+        layout.addWidget(self._ir_frame, 0)
+
+        self._ir_data: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+        self._ir_scale: str = "db"
+        self._ir_gate: TimeGate | None = None
+        self._ir_curve_item: pg.PlotDataItem | None = None
+        self._ir_empty_label: pg.TextItem | None = None
+        self._ir_gate_region: pg.LinearRegionItem | None = None
+        self._ir_gate_dragging = False
+        self._ir_gate_drag_timer = QTimer(self)
+        self._ir_gate_drag_timer.setSingleShot(True)
+        self._ir_gate_drag_timer.setInterval(40)
+        self._ir_gate_drag_timer.timeout.connect(self._emit_ir_gate_region)
+
         self._header_widget: QWidget | None = None
         self._between_plots_widget: QWidget | None = None
         self._footer_widget: QWidget | None = None
@@ -202,6 +245,9 @@ class DualPlotWidget(QWidget):
         self._reference_bands: list[tuple[str, VariationBand, str]] = []
         self._preference_bounds: PreferenceBounds | None = None
         self._bounds_items: list[object] = []
+        self._gate_cutoff_hz: float | None = None
+        self._gate_label: str = ""
+        self._gate_line: pg.InfiniteLine | None = None
         self._compare_items: list[object] = []
         self._compare_legend: pg.LegendItem | None = None
         self._delta_mode = False
@@ -286,7 +332,7 @@ class DualPlotWidget(QWidget):
         self._brand_mode = bool(brand_mode)
         colors = colors_for(self._theme, brand_mode=self._brand_mode)
         foreground = colors["plot_fg"]
-        for plot in (self._bot_plot,):
+        for plot in (self._bot_plot, self._ir_plot):
             plot.setBackground(colors["plot_bg"])
             for axis_name in ("left", "bottom"):
                 axis = plot.getAxis(axis_name)
@@ -295,7 +341,7 @@ class DualPlotWidget(QWidget):
             plot.getPlotItem().titleLabel.setAttr("color", foreground)
         light_plot = self._uses_light_plot()
         reference = (128, 128, 128) if light_plot else (75, 75, 75)
-        for line in self._reference_lines:
+        for line in (*self._reference_lines, self._ir_zero_line):
             line.setPen(pg.mkPen(color=reference, style=Qt.PenStyle.DashLine))
         self._redraw()
         if self._last_distortion is not None:
@@ -305,7 +351,9 @@ class DualPlotWidget(QWidget):
             distortion_freqs, distortion_series = self._last_distortion
             self.set_distortion_overlay(distortion_freqs, distortion_series)
         self._redraw_preference_bounds()
+        self._redraw_time_gate_line()
         self._redraw_compare_layers()
+        self._redraw_ir_plot()
         self.update()
 
     def update_curves(
@@ -400,6 +448,140 @@ class DualPlotWidget(QWidget):
         self._preference_bounds = bounds
         self._redraw_preference_bounds()
 
+    def set_time_gate_cutoff(self, cutoff_hz: float | None, label: str = "") -> None:
+        """Draw a vertical marker at the active time-gate cutoff frequency."""
+        self._gate_cutoff_hz = float(cutoff_hz) if cutoff_hz is not None else None
+        self._gate_label = str(label or "")
+        self._redraw_time_gate_line()
+
+    def set_ir_view_visible(self, visible: bool) -> None:
+        self._ir_frame.setVisible(bool(visible))
+        if visible:
+            self._redraw_ir_plot()
+
+    def set_ir_scale(self, scale: str) -> None:
+        self._ir_scale = "linear" if str(scale).lower() == "linear" else "db"
+        self._redraw_ir_plot()
+
+    def set_impulse_response(
+        self,
+        data: tuple[np.ndarray, np.ndarray, np.ndarray] | None,
+        gate: TimeGate | None = None,
+    ) -> None:
+        self._ir_data = data
+        self._ir_gate = gate
+        self._redraw_ir_plot()
+
+    def _redraw_ir_plot(self) -> None:
+        if self._ir_gate_dragging and self._ir_gate_region is not None:
+            return
+        if self._ir_curve_item is not None:
+            self._ir_plot.removeItem(self._ir_curve_item)
+            self._ir_curve_item = None
+        if self._ir_empty_label is not None:
+            self._ir_plot.removeItem(self._ir_empty_label)
+            self._ir_empty_label = None
+        if self._ir_gate_region is not None:
+            self._ir_plot.removeItem(self._ir_gate_region)
+            self._ir_gate_region = None
+
+        colors = colors_for(self._theme, brand_mode=self._brand_mode)
+        tokens = tokens_for(self._theme, brand_mode=self._brand_mode)
+        background = colors["plot_bg"]
+
+        is_linear = self._ir_scale == "linear"
+        if is_linear:
+            self._ir_plot.setTitle("Impulse Response (Linear)")
+            self._ir_plot.getAxis("left").setLabel("Amplitude")
+            self._ir_plot.setYRange(-1.05, 1.05, padding=0)
+        else:
+            self._ir_plot.setTitle("Impulse Response (dB)")
+            self._ir_plot.getAxis("left").setLabel("Level (dB)")
+            self._ir_plot.setYRange(-60.0, 3.0, padding=0)
+
+        if self._ir_data is None or len(self._ir_data[0]) == 0:
+            self._ir_plot.setXRange(-5.0, 30.0, padding=0)
+            label = pg.TextItem(
+                "Run a sweep to view the impulse response.",
+                color=ensure_graph_color(tokens.muted, background),
+                anchor=(0.5, 0.5),
+            )
+            label.setPos(12.5, 0.0 if is_linear else -28.0)
+            self._ir_plot.addItem(label)
+            self._ir_empty_label = label
+            return
+
+        times_ms, linear_norm, db_norm = self._ir_data
+        values = linear_norm if is_linear else db_norm
+        pen = pg.mkPen(color=self._bottom_accent_color(), width=1.4)
+        self._ir_curve_item = self._ir_plot.plot(times_ms, values, pen=pen, antialias=True)
+        x_min = float(times_ms[0])
+        x_max = float(times_ms[-1])
+        self._ir_plot.setXRange(x_min, x_max, padding=0)
+
+        gate = self._ir_gate
+        if gate is not None and gate.enabled:
+            gate_color = ensure_graph_color(tokens.warning, background)
+            brush_color = QColor(gate_color)
+            brush_color.setAlpha(42)
+            region = pg.LinearRegionItem(
+                values=(max(x_min, -float(gate.pre_ms)), min(x_max, float(gate.post_ms))),
+                bounds=(x_min, x_max),
+                brush=brush_color,
+                pen=pg.mkPen(color=gate_color, width=1.2, style=Qt.PenStyle.DashLine),
+                movable=True,
+            )
+            region.setZValue(5)
+            region.sigRegionChanged.connect(self._on_ir_gate_region_dragging)
+            region.sigRegionChangeFinished.connect(self._on_ir_gate_region_changed)
+            self._ir_plot.addItem(region)
+            self._ir_gate_region = region
+
+    def _on_ir_gate_region_dragging(self) -> None:
+        self._ir_gate_dragging = True
+        if not self._ir_gate_drag_timer.isActive():
+            self._ir_gate_drag_timer.start()
+
+    def _on_ir_gate_region_changed(self) -> None:
+        self._ir_gate_drag_timer.stop()
+        self._ir_gate_dragging = False
+        self._emit_ir_gate_region()
+
+    def _emit_ir_gate_region(self) -> None:
+        region = self._ir_gate_region
+        if region is None:
+            return
+        low, high = region.getRegion()
+        pre_ms = max(GATE_PRE_MS_MIN, min(GATE_PRE_MS_MAX, max(0.0, -float(low))))
+        post_ms = max(GATE_MS_MIN, min(GATE_MS_MAX, max(GATE_MS_MIN, float(high))))
+        self.time_gate_dragged.emit(pre_ms, post_ms)
+
+    def _redraw_time_gate_line(self) -> None:
+        if self._gate_line is not None:
+            self._bot_plot.removeItem(self._gate_line)
+            self._gate_line = None
+        cutoff = self._gate_cutoff_hz
+        if self._delta_mode or cutoff is None or not (_FREQ_MIN <= cutoff <= _FREQ_MAX):
+            return
+        colors = colors_for(self._theme, brand_mode=self._brand_mode)
+        tokens = tokens_for(self._theme, brand_mode=self._brand_mode)
+        color = ensure_graph_color(tokens.warning, colors["plot_bg"])
+        label = self._gate_label or f"Gate: {cutoff:.0f} Hz"
+        line = pg.InfiniteLine(
+            pos=np.log10(cutoff),
+            angle=90,
+            pen=pg.mkPen(color=color, width=1.2, style=Qt.PenStyle.DashLine),
+            label=label,
+            labelOpts={
+                "position": 0.92,
+                "color": color,
+                "anchors": [(0.0, 0.5), (0.0, 0.5)],
+            },
+        )
+        line.setZValue(-3)
+        self._bot_plot.addItem(line)
+        self._gate_line = line
+
     def _redraw_preference_bounds(self) -> None:
         for item in self._bounds_items:
             self._bot_plot.removeItem(item)
@@ -464,6 +646,7 @@ class DualPlotWidget(QWidget):
         if changed:
             self._redraw()
             self._redraw_preference_bounds()
+            self._redraw_time_gate_line()
             self._redraw_compare_layers()
 
     def _redraw_compare_layers(self) -> None:

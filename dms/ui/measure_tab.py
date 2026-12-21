@@ -15,17 +15,35 @@ from typing import TYPE_CHECKING
 from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, Qt
 from PyQt6.QtWidgets import (
     QComboBox,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QProgressBar,
+    QSizePolicy,
     QSplitter,
+    QToolButton,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from dms.audio_engine import is_windows_audio_host
+from dms.processing import (
+    DEFAULT_GATE_MS,
+    DEFAULT_GATE_PRE_MS,
+    FEET_TO_METERS,
+    GATE_MS_MAX,
+    GATE_MS_MIN,
+    GATE_PRE_MS_MAX,
+    GATE_PRE_MS_MIN,
+    TimeGate,
+    cutoff_hz_to_gate_ms,
+    gate_from_geometry,
+    gate_ms_to_cutoff_hz,
+)
 from dms.ui.level_meter import LevelMeterWidget
 from dms.ui.measure_controls import _MeasureSubmodeControl, _ResponsiveQueueBar
 from dms.ui.modern_button import ModernButton as QPushButton
@@ -368,19 +386,22 @@ class MeasureTab(QWidget):
     def _build_plot_controls(self) -> QWidget:
         from dms.ui.measure_controller import _DISTORTION_MIN_SNR_DB
 
-        row_widget = QWidget()
-        row_widget.setObjectName("measure_interplot_controls")
-        row_widget.setProperty("layoutRole", "transparent")
-        row = QHBoxLayout(row_widget)
-        row.setContentsMargins(6, 4, 6, 4)
-        row.setSpacing(8)
+        container = QWidget()
+        container.setObjectName("measure_interplot_controls")
+        container.setProperty("layoutRole", "transparent")
+        outer = QVBoxLayout(container)
+        outer.setContentsMargins(6, 4, 6, 4)
+        outer.setSpacing(6)
 
-        self._add_level_meters(row)
+        row_top = QHBoxLayout()
+        row_top.setContentsMargins(0, 0, 0, 0)
+        row_top.setSpacing(8)
+        self._add_level_meters(row_top)
 
         self.bottom_layout_label = QLabel("Bottom")
         self.bottom_layout_label.setProperty("tone", "muted")
         self.bottom_layout_label.setVisible(self._window.measure.two_channel_enabled)
-        row.addWidget(self.bottom_layout_label)
+        row_top.addWidget(self.bottom_layout_label)
         self.bottom_layout_combo = QComboBox()
         self.bottom_layout_combo.addItem("Combined", "combined")
         self.bottom_layout_combo.addItem("Separate", "separate")
@@ -391,54 +412,27 @@ class MeasureTab(QWidget):
         self.bottom_layout_combo.currentIndexChanged.connect(
             self._window.measure.on_two_channel_bottom_mode_changed
         )
-        row.addWidget(self.bottom_layout_combo)
-
-        self.variation_toggle = ToggleSwitch("Variation")
-        self.variation_toggle.setToolTip(
-            "Show the confidence-style spread of kept measurements instead of the sweeps."
-        )
-        self.variation_toggle.stateChanged.connect(self._window.measure.refresh)
-        row.addWidget(self.variation_toggle)
-
-        self.distortion_toggle = ToggleSwitch("Distortion")
-        self.distortion_toggle.setToolTip(
-            "Overlay THD and the 2nd/3rd harmonics of the last sweep on a "
-            "secondary axis on the single-channel graph. Needs at "
-            f"least {_DISTORTION_MIN_SNR_DB:.0f} dB SNR; lower-SNR sweeps "
-            "skip harmonic analysis."
-        )
-        self.distortion_toggle.setChecked(bool(self._settings.get("measure_distortion_overlay")))
-        self.distortion_toggle.stateChanged.connect(
-            self._window.measure.on_distortion_overlay_changed
-        )
-        row.addWidget(self.distortion_toggle)
-        self.distortion_toggle.setVisible(not self._window.measure.two_channel_enabled)
-
-        self.bounds_toggle = ToggleSwitch("Bounds")
-        self.bounds_toggle.setToolTip("Show preference bounds on the Measure graph.")
-        self.bounds_toggle.setChecked(bool(self._settings.get("measure_preference_bounds")))
-        self.bounds_toggle.stateChanged.connect(self._window.measure.on_preference_bounds_changed)
-        row.addWidget(self.bounds_toggle)
+        row_top.addWidget(self.bottom_layout_combo)
 
         self.hrtf_toggle = ToggleSwitch("HRTF")
         self.hrtf_toggle.setToolTip("Apply the selected HRTF to the measurements.")
         self.hrtf_toggle.stateChanged.connect(self._window.measure.refresh)
-        row.addWidget(self.hrtf_toggle)
+        row_top.addWidget(self.hrtf_toggle)
 
         self.hrtf_combo = QComboBox()
         self.hrtf_combo.setMinimumWidth(140)
         self.hrtf_combo.setToolTip("Select the HRTF used for compensation.")
         self.hrtf_combo.currentIndexChanged.connect(self._window.measure.on_hrtf_selected)
-        row.addWidget(self.hrtf_combo)
+        row_top.addWidget(self.hrtf_combo)
         self.hrtf_label = QLabel("None")
         self.hrtf_label.setProperty("tone", "muted")
         self.hrtf_label.setMaximumWidth(90)
         self.hrtf_label.hide()
-        row.addWidget(self.hrtf_label)
+        row_top.addWidget(self.hrtf_label)
 
         self.level_mode_label = QLabel("Level")
         self.level_mode_label.setProperty("tone", "muted")
-        row.addWidget(self.level_mode_label)
+        row_top.addWidget(self.level_mode_label)
         self.level_mode_combo = QComboBox()
         self.level_mode_combo.addItem("1 kHz ref", "ref_1khz")
         self.level_mode_combo.addItem("dB SPL", "dbspl")
@@ -452,15 +446,357 @@ class MeasureTab(QWidget):
         self.level_mode_combo.currentIndexChanged.connect(
             self._window.measure.on_level_mode_changed
         )
-        row.addWidget(self.level_mode_combo)
+        row_top.addWidget(self.level_mode_combo)
+        outer.addLayout(row_top)
+
+        row_bottom = QHBoxLayout()
+        row_bottom.setContentsMargins(0, 0, 0, 0)
+        row_bottom.setSpacing(10)
+
+        self.variation_toggle = ToggleSwitch("Variation")
+        self.variation_toggle.setToolTip(
+            "Show the confidence-style spread of kept measurements instead of the sweeps."
+        )
+        self.variation_toggle.stateChanged.connect(self._window.measure.refresh)
+        row_bottom.addWidget(self.variation_toggle)
+
+        self.distortion_toggle = ToggleSwitch("Distortion")
+        self.distortion_toggle.setToolTip(
+            "Overlay THD and the 2nd/3rd harmonics of the last sweep on a "
+            "secondary axis on the single-channel graph. Needs at "
+            f"least {_DISTORTION_MIN_SNR_DB:.0f} dB SNR; lower-SNR sweeps "
+            "skip harmonic analysis."
+        )
+        self.distortion_toggle.setChecked(bool(self._settings.get("measure_distortion_overlay")))
+        self.distortion_toggle.stateChanged.connect(
+            self._window.measure.on_distortion_overlay_changed
+        )
+        row_bottom.addWidget(self.distortion_toggle)
+        self.distortion_toggle.setVisible(not self._window.measure.two_channel_enabled)
+
+        self.bounds_toggle = ToggleSwitch("Bounds")
+        self.bounds_toggle.setToolTip("Show preference bounds on the Measure graph.")
+        self.bounds_toggle.setChecked(bool(self._settings.get("measure_preference_bounds")))
+        self.bounds_toggle.stateChanged.connect(self._window.measure.on_preference_bounds_changed)
+        row_bottom.addWidget(self.bounds_toggle)
+
+        row_bottom.addStretch(1)
+
+        self.gate_menu_btn = self._build_time_gate_menu()
+        self.gate_menu_btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.gate_menu_btn.setMinimumWidth(118)
+        row_bottom.addWidget(self.gate_menu_btn)
 
         self.compare_menu_btn = self._window.measure_compare.build_menu()
-        row.addWidget(self.compare_menu_btn)
+        self.compare_menu_btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.compare_menu_btn.setMinimumWidth(98)
+        row_bottom.addWidget(self.compare_menu_btn)
 
         self.undo_btn = QPushButton("Undo")
         self.undo_btn.clicked.connect(self._window.measure.undo_last_measurement)
-        row.addWidget(self.undo_btn)
-        return row_widget
+        row_bottom.addWidget(self.undo_btn)
+        outer.addLayout(row_bottom)
+        return container
+
+    def _build_time_gate_menu(self) -> QToolButton:
+        button = QToolButton()
+        button.setText("Gate ▾")
+        button.setProperty("menuButton", True)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.setToolTip("Configure impulse-response time gating to reject reflections.")
+
+        menu = QMenu(button)
+        panel = QWidget(menu)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
+
+        self.time_gate_target_label = QLabel("Select a measurement or group in the list.")
+        self.time_gate_target_label.setProperty("tone", "muted")
+        self.time_gate_target_label.setWordWrap(True)
+        layout.addWidget(self.time_gate_target_label)
+
+        self.time_gate_toggle = ToggleSwitch("Enable Time Gate")
+        self.time_gate_toggle.setChecked(False)
+        layout.addWidget(self.time_gate_toggle)
+
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(6)
+
+        initial_ms = float(self._settings.get("measure_time_gate_ms") or DEFAULT_GATE_MS)
+        initial_ms = max(GATE_MS_MIN, min(GATE_MS_MAX, initial_ms))
+        initial_pre = float(self._settings.get("measure_time_gate_pre_ms") or DEFAULT_GATE_PRE_MS)
+        initial_pre = max(GATE_PRE_MS_MIN, min(GATE_PRE_MS_MAX, initial_pre))
+
+        self.time_gate_ms_spin = QDoubleSpinBox()
+        self.time_gate_ms_spin.setRange(GATE_MS_MIN, GATE_MS_MAX)
+        self.time_gate_ms_spin.setSingleStep(0.5)
+        self.time_gate_ms_spin.setDecimals(1)
+        self.time_gate_ms_spin.setSuffix(" ms")
+        self.time_gate_ms_spin.setValue(initial_ms)
+        form.addRow("Length", self.time_gate_ms_spin)
+
+        self.time_gate_hz_spin = QDoubleSpinBox()
+        self.time_gate_hz_spin.setRange(3.3, 2000.0)
+        self.time_gate_hz_spin.setSingleStep(10.0)
+        self.time_gate_hz_spin.setDecimals(1)
+        self.time_gate_hz_spin.setSuffix(" Hz")
+        self.time_gate_hz_spin.setValue(gate_ms_to_cutoff_hz(initial_ms))
+        form.addRow("Cutoff", self.time_gate_hz_spin)
+
+        self.time_gate_pre_spin = QDoubleSpinBox()
+        self.time_gate_pre_spin.setRange(GATE_PRE_MS_MIN, GATE_PRE_MS_MAX)
+        self.time_gate_pre_spin.setSingleStep(0.2)
+        self.time_gate_pre_spin.setDecimals(1)
+        self.time_gate_pre_spin.setSuffix(" ms")
+        self.time_gate_pre_spin.setValue(initial_pre)
+        form.addRow("Pre-window", self.time_gate_pre_spin)
+
+        self.ir_view_toggle = ToggleSwitch("Show Impulse Response")
+        self.ir_view_toggle.setChecked(bool(self._settings.get("measure_ir_view_visible")))
+        layout.addLayout(form)
+
+        ir_divider = QFrame()
+        ir_divider.setFrameShape(QFrame.Shape.HLine)
+        ir_divider.setFrameShadow(QFrame.Shadow.Sunken)
+        layout.addWidget(ir_divider)
+
+        layout.addWidget(self.ir_view_toggle)
+
+        ir_scale_form = QFormLayout()
+        ir_scale_form.setContentsMargins(0, 0, 0, 0)
+        ir_scale_form.setSpacing(6)
+        self.ir_scale_combo = QComboBox()
+        self.ir_scale_combo.addItem("dB (ETC)", "db")
+        self.ir_scale_combo.addItem("Linear", "linear")
+        stored_scale = str(self._settings.get("measure_ir_view_scale") or "db").lower()
+        self.ir_scale_combo.setCurrentIndex(1 if stored_scale == "linear" else 0)
+        ir_scale_form.addRow("IR Scale", self.ir_scale_combo)
+        layout.addLayout(ir_scale_form)
+
+        hint = QLabel(
+            "Windows the impulse response after the direct peak to reject reflections. "
+            "Valid above 1000 / ms Hz. Applies to new sweeps."
+        )
+        hint.setWordWrap(True)
+        hint.setProperty("tone", "muted")
+        hint.setMaximumWidth(230)
+        layout.addWidget(hint)
+
+        self._build_time_gate_geometry_section(layout)
+
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(panel)
+        menu.addAction(action)
+        button.setMenu(menu)
+        self._time_gate_menu = menu
+
+        self.time_gate_toggle.toggled.connect(
+            lambda checked: self._window.measure.set_time_gate(enabled=bool(checked))
+        )
+        self.time_gate_ms_spin.valueChanged.connect(self._on_time_gate_ms_changed)
+        self.time_gate_hz_spin.valueChanged.connect(self._on_time_gate_hz_changed)
+        self.time_gate_pre_spin.valueChanged.connect(
+            lambda value: self._window.measure.set_time_gate(pre_ms=float(value))
+        )
+        self.ir_view_toggle.toggled.connect(self._window.measure.on_ir_view_toggled)
+        self.ir_scale_combo.currentIndexChanged.connect(self._window.measure.on_ir_scale_changed)
+        return button
+
+    def _build_time_gate_geometry_section(self, layout: QVBoxLayout) -> None:
+        divider = QFrame()
+        divider.setFrameShape(QFrame.Shape.HLine)
+        divider.setFrameShadow(QFrame.Shadow.Sunken)
+        layout.addWidget(divider)
+
+        header = QLabel("Geometry Helper")
+        header.setProperty("tone", "muted")
+        layout.addWidget(header)
+
+        units = "ft" if str(self._settings.get("measure_gate_units") or "m") == "ft" else "m"
+        scale = 1.0 / FEET_TO_METERS if units == "ft" else 1.0
+        suffix = " ft" if units == "ft" else " m"
+
+        geom_form = QFormLayout()
+        geom_form.setContentsMargins(0, 0, 0, 0)
+        geom_form.setSpacing(6)
+
+        self.gate_units_combo = QComboBox()
+        self.gate_units_combo.addItem("Meters (m)", "m")
+        self.gate_units_combo.addItem("Feet (ft)", "ft")
+        self.gate_units_combo.setCurrentIndex(1 if units == "ft" else 0)
+        geom_form.addRow("Units", self.gate_units_combo)
+
+        def _make_dist_spin(setting_key: str) -> QDoubleSpinBox:
+            spin = QDoubleSpinBox()
+            spin.setRange(0.10, 50.00)
+            spin.setSingleStep(0.05)
+            spin.setDecimals(2)
+            spin.setSuffix(suffix)
+            raw_m = max(0.05, float(self._settings.get(setting_key) or 1.0))
+            spin.setValue(max(0.10, min(50.00, raw_m * scale)))
+            return spin
+
+        self.gate_mic_dist_spin = _make_dist_spin("measure_gate_mic_distance_m")
+        self.gate_spk_bound_spin = _make_dist_spin("measure_gate_speaker_boundary_m")
+        self.gate_mic_bound_spin = _make_dist_spin("measure_gate_mic_boundary_m")
+        geom_form.addRow("Mic distance", self.gate_mic_dist_spin)
+        geom_form.addRow("Spk boundary", self.gate_spk_bound_spin)
+        geom_form.addRow("Mic boundary", self.gate_mic_bound_spin)
+        layout.addLayout(geom_form)
+
+        self.gate_geometry_preview_label = QLabel("")
+        self.gate_geometry_preview_label.setProperty("tone", "muted")
+        self.gate_geometry_preview_label.setWordWrap(True)
+        layout.addWidget(self.gate_geometry_preview_label)
+
+        self.apply_geometry_gate_btn = QPushButton("Apply Geometry Gate")
+        self.apply_geometry_gate_btn.setRole("primary")
+        layout.addWidget(self.apply_geometry_gate_btn)
+
+        self.gate_units_combo.currentIndexChanged.connect(self._on_gate_units_changed)
+        for spin in (
+            self.gate_mic_dist_spin,
+            self.gate_spk_bound_spin,
+            self.gate_mic_bound_spin,
+        ):
+            spin.valueChanged.connect(self._on_gate_geometry_changed)
+        self.apply_geometry_gate_btn.clicked.connect(self._on_apply_geometry_gate_clicked)
+        self._refresh_gate_geometry_preview()
+
+    def _gate_geometry_meters(self) -> tuple[float, float, float]:
+        factor = FEET_TO_METERS if self.gate_units_combo.currentData() == "ft" else 1.0
+        return (
+            float(self.gate_mic_dist_spin.value()) * factor,
+            float(self.gate_spk_bound_spin.value()) * factor,
+            float(self.gate_mic_bound_spin.value()) * factor,
+        )
+
+    def _on_gate_units_changed(self, _index: int) -> None:
+        new_units = "ft" if self.gate_units_combo.currentData() == "ft" else "m"
+        old_units = "ft" if str(self._settings.get("measure_gate_units") or "m") == "ft" else "m"
+        if new_units == old_units:
+            return
+        self._settings.set("measure_gate_units", new_units)
+        scale = 1.0 / FEET_TO_METERS if new_units == "ft" else 1.0
+        suffix = " ft" if new_units == "ft" else " m"
+        keys = (
+            (self.gate_mic_dist_spin, "measure_gate_mic_distance_m"),
+            (self.gate_spk_bound_spin, "measure_gate_speaker_boundary_m"),
+            (self.gate_mic_bound_spin, "measure_gate_mic_boundary_m"),
+        )
+        for spin, key in keys:
+            spin.blockSignals(True)
+            spin.setSuffix(suffix)
+            raw_m = max(0.05, float(self._settings.get(key) or 1.0))
+            spin.setValue(max(0.10, min(50.00, raw_m * scale)))
+            spin.blockSignals(False)
+        self._refresh_gate_geometry_preview()
+
+    def _on_gate_geometry_changed(self, _value: float) -> None:
+        d_m, h1_m, h2_m = self._gate_geometry_meters()
+        self._settings.set("measure_gate_mic_distance_m", d_m)
+        self._settings.set("measure_gate_speaker_boundary_m", h1_m)
+        self._settings.set("measure_gate_mic_boundary_m", h2_m)
+        self._refresh_gate_geometry_preview()
+
+    def _refresh_gate_geometry_preview(self) -> None:
+        d_m, h1_m, h2_m = self._gate_geometry_meters()
+        try:
+            result = gate_from_geometry(d_m, h1_m, h2_m)
+        except ValueError as exc:
+            self.gate_geometry_preview_label.setText(str(exc))
+            self.apply_geometry_gate_btn.setEnabled(False)
+            return
+        self.gate_geometry_preview_label.setText(
+            f"First reflection: {result.reflection_ms:.1f} ms ({result.cutoff_hz:.0f} Hz)"
+        )
+        self.apply_geometry_gate_btn.setEnabled(True)
+
+    def _on_apply_geometry_gate_clicked(self) -> None:
+        d_m, h1_m, h2_m = self._gate_geometry_meters()
+        try:
+            self._window.measure.apply_geometry_gate(d_m, h1_m, h2_m)
+        except ValueError as exc:
+            self.gate_geometry_preview_label.setText(str(exc))
+            self.apply_geometry_gate_btn.setEnabled(False)
+
+    def _on_time_gate_ms_changed(self, value: float) -> None:
+        ms = max(GATE_MS_MIN, min(GATE_MS_MAX, float(value)))
+        self.time_gate_hz_spin.blockSignals(True)
+        self.time_gate_hz_spin.setValue(gate_ms_to_cutoff_hz(ms))
+        self.time_gate_hz_spin.blockSignals(False)
+        self._window.measure.set_time_gate(post_ms=ms)
+
+    def _on_time_gate_hz_changed(self, value: float) -> None:
+        ms = max(GATE_MS_MIN, min(GATE_MS_MAX, cutoff_hz_to_gate_ms(max(0.1, float(value)))))
+        self.time_gate_ms_spin.blockSignals(True)
+        self.time_gate_ms_spin.setValue(ms)
+        self.time_gate_ms_spin.blockSignals(False)
+        self._window.measure.set_time_gate(post_ms=ms)
+
+    def sync_time_gate_ui(
+        self,
+        gate: TimeGate,
+        *,
+        target_label: str = "",
+        has_selection: bool = False,
+        has_ir: bool = False,
+    ) -> None:
+        ms = max(GATE_MS_MIN, min(GATE_MS_MAX, float(gate.post_ms)))
+        pre = max(GATE_PRE_MS_MIN, min(GATE_PRE_MS_MAX, float(gate.pre_ms)))
+        hz = gate_ms_to_cutoff_hz(ms)
+        for widget in (
+            self.time_gate_toggle,
+            self.time_gate_ms_spin,
+            self.time_gate_hz_spin,
+            self.time_gate_pre_spin,
+        ):
+            widget.blockSignals(True)
+        try:
+            self.time_gate_toggle.setChecked(bool(gate.enabled))
+            self.time_gate_ms_spin.setValue(ms)
+            self.time_gate_hz_spin.setValue(hz)
+            self.time_gate_pre_spin.setValue(pre)
+        finally:
+            for widget in (
+                self.time_gate_toggle,
+                self.time_gate_ms_spin,
+                self.time_gate_hz_spin,
+                self.time_gate_pre_spin,
+            ):
+                widget.blockSignals(False)
+
+        can_gate = has_selection and has_ir
+        self.time_gate_toggle.setEnabled(can_gate)
+        self.time_gate_ms_spin.setEnabled(can_gate)
+        self.time_gate_hz_spin.setEnabled(can_gate)
+        self.time_gate_pre_spin.setEnabled(can_gate)
+        if hasattr(self, "apply_geometry_gate_btn"):
+            self._refresh_gate_geometry_preview()
+            if not can_gate:
+                self.apply_geometry_gate_btn.setEnabled(False)
+
+        if not has_selection:
+            self.time_gate_target_label.setText("Select a measurement or group in the list.")
+        elif not has_ir:
+            self.time_gate_target_label.setText(
+                f"Target: {target_label} (no live impulse response)"
+            )
+        else:
+            self.time_gate_target_label.setText(f"Target: {target_label}")
+
+        if has_selection and gate.enabled:
+            self.gate_menu_btn.setText(f"Gate: {ms:.1f} ms ▾")
+            self.gate_menu_btn.setToolTip(
+                f"Time gating on for {target_label}: {ms:.1f} ms (valid above {hz:.0f} Hz)."
+            )
+        else:
+            self.gate_menu_btn.setText("Gate ▾")
+            self.gate_menu_btn.setToolTip(
+                "Configure non-destructive time gating for the selected measurement or group."
+            )
 
     def _build_export_controls(self) -> QWidget:
         row_widget = QWidget()

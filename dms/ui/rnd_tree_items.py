@@ -41,6 +41,12 @@ class RnDTree(QTreeWidget):
         super().dropEvent(event)
         self.structure_changed.emit()
 
+    def mousePressEvent(self, event) -> None:
+        if self.itemAt(event.pos()) is None:
+            self.clearSelection()
+            self.setCurrentItem(None)
+        super().mousePressEvent(event)
+
 
 def measurement_item(measurement: RnDMeasurement) -> QTreeWidgetItem:
     item = QTreeWidgetItem([measurement.name, "", "", "", "", "", ""])

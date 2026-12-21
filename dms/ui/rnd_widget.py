@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QAbstractItemView,
     QBoxLayout,
     QComboBox,
+    QDialog,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
@@ -40,7 +41,19 @@ from dms.graph_display import (
     stipple_trace_pen,
     uses_retro_steps,
 )
-from dms.processing import DEFAULT_SMOOTHING, F_REF, VariationBand
+from dms.processing import (
+    DEFAULT_SMOOTHING,
+    F_HIGH,
+    F_LOW,
+    F_REF,
+    SweepDeconvolution,
+    TimeGate,
+    VariationBand,
+    downsample_to_log_points,
+    frequency_response_from_ir,
+    normalize_at_1khz,
+    window_impulse_response,
+)
 from dms.rnd.models import (
     DEFAULT_COLORS,
     RnDGroup,
@@ -451,6 +464,8 @@ class RnDWidget(QWidget):
         )
         self._hrtf_options = self._load_hrtf_options()
         self._preference_bounds = self._load_preference_bounds()
+        self._deconvolutions: dict[str, tuple[SweepDeconvolution, float | None]] = {}
+        self._gated_curve_cache: dict[tuple[str, float, float], tuple[np.ndarray, np.ndarray]] = {}
         self._missing_hrtf_names: set[str] = set()
         self._review_curve: tuple[np.ndarray, np.ndarray] | None = None
         self._build_ui()
@@ -588,6 +603,7 @@ class RnDWidget(QWidget):
         self.session.measurements = [
             item for item in self.session.measurements if item.id != measurement_id
         ]
+        self._clear_deconvolution(measurement_id)
         self.session.ungrouped_order = [
             item_id for item_id in self.session.ungrouped_order if item_id != measurement_id
         ]
@@ -644,6 +660,8 @@ class RnDWidget(QWidget):
 
     def replace_session(self, session: RnDSession) -> None:
         self.session = session
+        self._deconvolutions.clear()
+        self._gated_curve_cache.clear()
         self._sync_bounds_control()
         self._sync_view_controls()
         self._sync_target_controls()
@@ -752,6 +770,7 @@ class RnDWidget(QWidget):
         self._sync_notes_expanded()
         self._editing_buttons = [
             self._new_group_btn,
+            self._math_btn,
             self._remove_btn,
             self._up_btn,
             self._down_btn,
@@ -884,6 +903,12 @@ class RnDWidget(QWidget):
         self._new_group_btn = QPushButton("New Group")
         self._new_group_btn.clicked.connect(self._new_group)
         edit_row.addWidget(self._new_group_btn)
+        self._math_btn = QPushButton("Math…")
+        self._math_btn.setToolTip(
+            "Compute A − B, A + B, averages, sums, invert, scale, or offset from list traces."
+        )
+        self._math_btn.clicked.connect(self.open_trace_math)
+        edit_row.addWidget(self._math_btn)
         self._remove_btn = QPushButton("Remove")
         self._remove_btn.clicked.connect(self._remove_selected)
         edit_row.addWidget(self._remove_btn)
@@ -1480,11 +1505,13 @@ class RnDWidget(QWidget):
             if measurement is None:
                 continue
             group = self.session.group_by_id(group_id) if group_id is not None else None
-            _freqs, displayed = self.displayed_measurement_curve(measurement, group=group)
+            freqs, displayed = self.displayed_measurement_curve(measurement, group=group)
+            shown = rnd_display.with_mag(measurement, displayed)
+            shown.freqs = np.array(freqs, dtype=float, copy=True)
             if top and measurement.top_visible:
-                measurements.append((measurement, displayed))
+                measurements.append((shown, displayed))
             if not top and measurement.pinned:
-                measurements.append((measurement, displayed))
+                measurements.append((shown, displayed))
         return measurements
 
     def _measurements_for_group_view(self, group: RnDGroup, *, top: bool) -> list[RnDMeasurement]:
@@ -1607,6 +1634,12 @@ class RnDWidget(QWidget):
         for column, width in {1: 42, 3: 36, 5: 80}.items():
             self._tree.setColumnWidth(column, width)
         self._new_group_btn.setText("+ Group")
+        self._up_btn.setText("↑")
+        self._up_btn.setFixedWidth(34)
+        self._up_btn.setToolTip("Move selected item up")
+        self._down_btn.setText("↓")
+        self._down_btn.setFixedWidth(34)
+        self._down_btn.setToolTip("Move selected item down")
         self._sidebar_panel.setMinimumWidth(330)
         if not getattr(self, "_sidebar_footer_added", False):
             self._sidebar_footer_added = True
@@ -1630,6 +1663,123 @@ class RnDWidget(QWidget):
         layers, _bands = self.visible_overlay_data()
         return layers
 
+    def trace_math_entries(self) -> list[tuple[str, str, np.ndarray, np.ndarray]]:
+        """Return available measurement and group-average traces for trace arithmetic."""
+        entries: list[tuple[str, str, np.ndarray, np.ndarray]] = []
+        for measurement in self.session.measurements:
+            freqs, mag = self.displayed_measurement_curve(measurement)
+            entries.append((measurement.id, measurement.name, freqs, mag))
+        for group in self.session.groups:
+            members = self._measurements_for_group_view(group, top=True)
+            if len(members) < 2:
+                continue
+            displayed = [rnd_display.with_mag(m, self._display_mag(m, group)) for m in members]
+            band = group_variation(displayed, smoothing_fraction=self.session.smoothing_fraction)
+            if band is not None:
+                freqs, median = rnd_display.smooth_curve(
+                    band.freqs, band.median, self.session.smoothing_fraction
+                )
+                entries.append((f"group:{group.id}", f"{group.name} (avg)", freqs, median))
+        return entries
+
+    def run_trace_math(
+        self,
+        op: str,
+        key_a: str,
+        key_b: str | None = None,
+        *,
+        scalar: float = 1.0,
+        normalize_1khz: bool = False,
+        name: str | None = None,
+    ) -> RnDMeasurement:
+        """Compute a trace arithmetic operation and add the result to the list."""
+        from dms.trace_math import compute_trace_math, default_result_name
+
+        entries = {key: (label, freqs, mag) for key, label, freqs, mag in self.trace_math_entries()}
+        if key_a not in entries:
+            raise ValueError(f"Trace A not found: {key_a}")
+        label_a, fa, ma = entries[key_a]
+        trace_b = None
+        label_b = ""
+        if key_b is not None:
+            if key_b not in entries:
+                raise ValueError(f"Trace B not found: {key_b}")
+            label_b, fb, mb = entries[key_b]
+            trace_b = (fb, mb)
+        freqs, mag_db = compute_trace_math(
+            op,
+            (fa, ma),
+            trace_b,
+            scalar=scalar,
+            normalize_1khz=normalize_1khz,
+        )
+        base_name = (name or "").strip() or default_result_name(op, label_a, label_b, scalar)
+        unique = rnd_group_ops.unique_name(
+            base_name, {item.name for item in self.session.measurements}
+        )
+        measurement = RnDMeasurement(
+            name=unique,
+            freqs=np.array(freqs, dtype=float, copy=True),
+            mag_db=np.array(mag_db, dtype=float, copy=True),
+            metadata={},
+            rig="",
+            input_device_label="",
+            input_channel_index=0,
+            input_channel_label="",
+            output_device_label="",
+            notes=f"Trace math: {op} (A={label_a}{f', B={label_b}' if label_b else ''})",
+            top_visible=True,
+            pinned=False,
+        )
+        self.add_measurement_batch([measurement], inherit_default_hrtf=False)
+        return measurement
+
+    def open_trace_math(self) -> RnDMeasurement | None:
+        from dms.ui.trace_math_dialog import TraceMathDialog
+
+        entries = self.trace_math_entries()
+        if not entries:
+            QMessageBox.information(
+                self,
+                "Trace Arithmetic",
+                "Add at least one measurement to the list before running trace math.",
+            )
+            return None
+        preselected: list[str] = []
+        for item in self._tree.selectedItems():
+            kind = item.data(0, ROLE_KIND)
+            item_id = str(item.data(0, ROLE_ID) or "")
+            if kind == KIND_MEASUREMENT and item_id:
+                preselected.append(item_id)
+            elif kind == KIND_GROUP and item_id:
+                preselected.append(f"group:{item_id}")
+        dialog = TraceMathDialog(entries, preselected=preselected[:2], parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            dialog.deleteLater()
+            return None
+        payload = dialog.result_payload()
+        dialog.deleteLater()
+        if payload is None:
+            return None
+        name, freqs, mag_db, notes = payload
+        unique = rnd_group_ops.unique_name(name, {item.name for item in self.session.measurements})
+        measurement = RnDMeasurement(
+            name=unique,
+            freqs=np.array(freqs, dtype=float, copy=True),
+            mag_db=np.array(mag_db, dtype=float, copy=True),
+            metadata={},
+            rig="",
+            input_device_label="",
+            input_channel_index=0,
+            input_channel_label="",
+            output_device_label="",
+            notes=notes,
+            top_visible=True,
+            pinned=False,
+        )
+        self.add_measurement_batch([measurement], inherit_default_hrtf=False)
+        return measurement
+
     def visible_overlay_data(
         self,
         *,
@@ -1647,8 +1797,17 @@ class RnDWidget(QWidget):
         def _measurement_curve(
             measurement: RnDMeasurement, group: RnDGroup | None = None
         ) -> tuple[np.ndarray, np.ndarray]:
-            freqs = np.array(measurement.freqs, dtype=float, copy=True)
-            mag = self._display_mag(measurement, group)
+            freqs, base_mag = self._base_curve_for_measurement(measurement, group)
+            freqs = np.array(freqs, dtype=float, copy=True)
+            base_m = rnd_display.with_mag(measurement, base_mag)
+            base_m.freqs = freqs
+            mag = rnd_display.display_mag(
+                base_m,
+                group,
+                session=self.session,
+                resolve_hrtf=self.resolve_hrtf_path,
+                missing_names=self._missing_hrtf_names,
+            )
             if (
                 fallback_hrtf is not None
                 and not variation_hrtf
@@ -1671,15 +1830,25 @@ class RnDWidget(QWidget):
             if use_variation:
                 displayed = []
                 for measurement in members:
-                    freqs = np.array(measurement.freqs, dtype=float, copy=True)
-                    mag = self._display_mag(measurement, group)
+                    freqs, base_mag = self._base_curve_for_measurement(measurement, group)
+                    freqs = np.array(freqs, dtype=float, copy=True)
+                    base_m = rnd_display.with_mag(measurement, base_mag)
+                    base_m.freqs = freqs
+                    mag = rnd_display.display_mag(
+                        base_m,
+                        group,
+                        session=self.session,
+                        resolve_hrtf=self.resolve_hrtf_path,
+                        missing_names=self._missing_hrtf_names,
+                    )
                     if (
                         fallback_hrtf is not None
                         and not variation_hrtf
                         and not (measurement.hrtf_path or measurement.hrtf_name)
                     ):
                         mag = fallback_hrtf.apply(freqs, mag)
-                    displayed.append(rnd_display.with_mag(measurement, mag))
+                    base_m.mag_db = np.array(mag, dtype=float, copy=True)
+                    displayed.append(base_m)
                 band = group_variation(
                     displayed, smoothing_fraction=self.session.smoothing_fraction
                 )
@@ -1699,8 +1868,17 @@ class RnDWidget(QWidget):
         *,
         group: RnDGroup | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
-        freqs = np.array(measurement.freqs, dtype=float, copy=True)
-        mag = self._display_mag(measurement, group)
+        freqs, base_mag = self._base_curve_for_measurement(measurement, group)
+        freqs = np.array(freqs, dtype=float, copy=True)
+        base_m = rnd_display.with_mag(measurement, base_mag)
+        base_m.freqs = freqs
+        mag = rnd_display.display_mag(
+            base_m,
+            group,
+            session=self.session,
+            resolve_hrtf=self.resolve_hrtf_path,
+            missing_names=self._missing_hrtf_names,
+        )
         return rnd_display.smooth_curve(freqs, mag, self.session.smoothing_fraction)
 
     def displayed_group_measurements(self, group: RnDGroup) -> list[RnDMeasurement]:
@@ -1724,12 +1902,153 @@ class RnDWidget(QWidget):
     def _display_mag(
         self, measurement: RnDMeasurement, group: RnDGroup | None = None
     ) -> np.ndarray:
+        freqs, mag = self._base_curve_for_measurement(measurement, group)
+        base_measurement = rnd_display.with_mag(measurement, mag)
+        base_measurement.freqs = np.array(freqs, dtype=float, copy=True)
         return rnd_display.display_mag(
-            measurement,
+            base_measurement,
             group,
             session=self.session,
             resolve_hrtf=self.resolve_hrtf_path,
             missing_names=self._missing_hrtf_names,
+        )
+
+    def register_deconvolution(
+        self,
+        measurement_id: str,
+        deconv: SweepDeconvolution | None,
+        *,
+        spl_offset_db: float | None = None,
+    ) -> None:
+        self._clear_deconvolution(measurement_id)
+        if deconv is not None:
+            self._deconvolutions[measurement_id] = (deconv, spl_offset_db)
+
+    def _clear_deconvolution(self, measurement_id: str) -> None:
+        self._deconvolutions.pop(measurement_id, None)
+        stale_keys = [key for key in self._gated_curve_cache if key[0] == measurement_id]
+        for key in stale_keys:
+            self._gated_curve_cache.pop(key, None)
+
+    def effective_gate_for_measurement(
+        self,
+        measurement: RnDMeasurement,
+        group: RnDGroup | None = None,
+    ) -> TimeGate:
+        if measurement.gate_enabled:
+            return TimeGate(
+                enabled=True,
+                post_ms=float(measurement.gate_post_ms),
+                pre_ms=float(measurement.gate_pre_ms),
+            )
+        if group is None:
+            parent_id = self.session.parent_group_id(measurement.id)
+            group = self.session.group_by_id(parent_id) if parent_id is not None else None
+        if group is not None and group.gate_enabled:
+            return TimeGate(
+                enabled=True,
+                post_ms=float(group.gate_post_ms),
+                pre_ms=float(group.gate_pre_ms),
+            )
+        return TimeGate(enabled=False)
+
+    def _base_curve_for_measurement(
+        self,
+        measurement: RnDMeasurement,
+        group: RnDGroup | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        gate = self.effective_gate_for_measurement(measurement, group)
+        if not gate.enabled:
+            return measurement.freqs, measurement.mag_db
+        entry = self._deconvolutions.get(measurement.id)
+        if entry is None:
+            return measurement.freqs, measurement.mag_db
+        deconv, spl_offset_db = entry
+        cache_key = (measurement.id, round(float(gate.post_ms), 3), round(float(gate.pre_ms), 3))
+        cached = self._gated_curve_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        ir_window = window_impulse_response(
+            deconv,
+            f_low=F_LOW,
+            f_high=F_HIGH,
+            **gate.window_kwargs(),
+        )
+        freqs, mag_db = frequency_response_from_ir(
+            ir_window,
+            deconv.fs,
+            f_low=F_LOW,
+            f_high=F_HIGH,
+        )
+        if spl_offset_db is None:
+            mag_db = normalize_at_1khz(freqs, mag_db, f_ref=F_REF)
+        else:
+            mag_db = mag_db + float(spl_offset_db)
+        result = downsample_to_log_points(
+            freqs,
+            mag_db,
+            n_points=600,
+            f_ref=F_REF,
+            normalize_ref=spl_offset_db is None,
+        )
+        self._gated_curve_cache[cache_key] = result
+        return result
+
+    def selected_gate_target(
+        self,
+    ) -> tuple[str | None, RnDMeasurement | RnDGroup | None, SweepDeconvolution | None]:
+        measurement = self.selected_measurement()
+        if measurement is not None:
+            entry = self._deconvolutions.get(measurement.id)
+            return "measurement", measurement, (entry[0] if entry is not None else None)
+        group = self.selected_group()
+        if group is not None:
+            deconv: SweepDeconvolution | None = None
+            for member_id in group.measurement_ids:
+                entry = self._deconvolutions.get(member_id)
+                if entry is not None:
+                    deconv = entry[0]
+                    break
+            return "group", group, deconv
+        return None, None, None
+
+    def selected_time_gate(self) -> TimeGate:
+        _kind, target, _deconv = self.selected_gate_target()
+        if target is None:
+            return TimeGate(enabled=False)
+        return TimeGate(
+            enabled=bool(target.gate_enabled),
+            post_ms=float(target.gate_post_ms),
+            pre_ms=float(target.gate_pre_ms),
+        )
+
+    def apply_gate_to_selected(
+        self,
+        *,
+        enabled: bool | None = None,
+        post_ms: float | None = None,
+        pre_ms: float | None = None,
+    ) -> TimeGate | None:
+        kind, target, _deconv = self.selected_gate_target()
+        if target is None:
+            return None
+        if enabled is not None:
+            target.gate_enabled = bool(enabled)
+        if post_ms is not None:
+            target.gate_post_ms = float(post_ms)
+        if pre_ms is not None:
+            target.gate_pre_ms = float(pre_ms)
+        if kind == "group" and isinstance(target, RnDGroup):
+            for member_id in target.measurement_ids:
+                member = self.session.measurement_by_id(member_id)
+                if member is not None:
+                    member.gate_enabled = False
+        self._redraw()
+        self.state_changed.emit()
+        return TimeGate(
+            enabled=bool(target.gate_enabled),
+            post_ms=float(target.gate_post_ms),
+            pre_ms=float(target.gate_pre_ms),
         )
 
     def displayed_offset_db(

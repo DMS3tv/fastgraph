@@ -44,12 +44,20 @@ def _window_with_target(make_main_window, tmp_path, **kwargs):
 
 def test_compare_menu_sits_after_the_level_combo(make_main_window) -> None:
     window = make_main_window()
-    row = window._plots._between_plots_widget.layout()
-    widgets = [row.itemAt(index).widget() for index in range(row.count())]
+    outer = window._plots._between_plots_widget.layout()
+    widgets = [
+        item.widget()
+        for row_index in range(outer.count())
+        for sub in (outer.itemAt(row_index).layout(),)
+        if sub is not None
+        for index in range(sub.count())
+        for item in (sub.itemAt(index),)
+        if item.widget() is not None
+    ]
 
-    level_index = widgets.index(window.measure_tab.level_mode_combo)
-    assert widgets[level_index + 1] is window.measure_tab.compare_menu_btn
-    assert widgets[level_index + 2] is window.measure_tab.undo_btn
+    gate_index = widgets.index(window.measure_tab.gate_menu_btn)
+    assert widgets[gate_index + 1] is window.measure_tab.compare_menu_btn
+    assert widgets[gate_index + 2] is window.measure_tab.undo_btn
     assert window.measure_tab.compare_menu_btn.property("menuButton") is True
     assert [
         action.text()

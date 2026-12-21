@@ -45,6 +45,9 @@ class RnDMeasurement:
     hrtf_path: str = ""
     hrtf_name: str = ""
     vertical_offset_db: float = 0.0
+    gate_enabled: bool = False
+    gate_post_ms: float = 5.0
+    gate_pre_ms: float = 1.0
     photos: list[RnDPhoto] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -69,6 +72,9 @@ class RnDMeasurement:
             "hrtf_path": self.hrtf_path,
             "hrtf_name": self.hrtf_name,
             "vertical_offset_db": float(self.vertical_offset_db),
+            "gate_enabled": bool(self.gate_enabled),
+            "gate_post_ms": float(self.gate_post_ms),
+            "gate_pre_ms": float(self.gate_pre_ms),
             "photos": [photo.to_dict() for photo in self.photos],
         }
 
@@ -95,6 +101,9 @@ class RnDMeasurement:
             hrtf_path=str(data.get("hrtf_path") or ""),
             hrtf_name=str(data.get("hrtf_name") or ""),
             vertical_offset_db=float(data.get("vertical_offset_db") or 0.0),
+            gate_enabled=bool(data.get("gate_enabled", False)),
+            gate_post_ms=float(data.get("gate_post_ms") or 5.0),
+            gate_pre_ms=float(data.get("gate_pre_ms") or 1.0),
             photos=[RnDPhoto.from_dict(item) for item in data.get("photos") or []],
         )
 
@@ -145,6 +154,9 @@ class RnDGroup:
     milestone: bool = False
     variation_enabled: bool = False
     vertical_offset_db: float = 0.0
+    gate_enabled: bool = False
+    gate_post_ms: float = 5.0
+    gate_pre_ms: float = 1.0
     color: str = DEFAULT_COLORS[0]
     measurement_ids: list[str] = field(default_factory=list)
     photos: list[RnDPhoto] = field(default_factory=list)
@@ -160,6 +172,9 @@ class RnDGroup:
             "milestone": self.milestone,
             "variation_enabled": self.variation_enabled,
             "vertical_offset_db": float(self.vertical_offset_db),
+            "gate_enabled": bool(self.gate_enabled),
+            "gate_post_ms": float(self.gate_post_ms),
+            "gate_pre_ms": float(self.gate_pre_ms),
             "color": self.color,
             "measurement_ids": list(self.measurement_ids),
             "photos": [photo.to_dict() for photo in self.photos],
@@ -177,6 +192,9 @@ class RnDGroup:
             milestone=bool(data.get("milestone")),
             variation_enabled=bool(data.get("variation_enabled")),
             vertical_offset_db=float(data.get("vertical_offset_db") or 0.0),
+            gate_enabled=bool(data.get("gate_enabled", False)),
+            gate_post_ms=float(data.get("gate_post_ms") or 5.0),
+            gate_pre_ms=float(data.get("gate_pre_ms") or 1.0),
             color=str(data.get("color") or DEFAULT_COLORS[0]),
             measurement_ids=[str(item) for item in data.get("measurement_ids") or []],
             photos=[RnDPhoto.from_dict(item) for item in data.get("photos") or []],

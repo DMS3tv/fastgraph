@@ -55,3 +55,12 @@ def test_brand_can_adjust_settings_on_load(qapp, monkeypatch, fake_brand) -> Non
     monkeypatch.setattr(branding, "_brand", replace(fake_brand, on_settings_load=on_load))
 
     assert SettingsManager().get("brand_mode") is True
+
+
+def test_settings_dialog_drops_stale_clear_checkbox_and_renames_list_sessions(qapp) -> None:
+    widget = SettingsWidget(SettingsManager())
+
+    assert not hasattr(widget, "_confirm_clear")
+    assert widget._rnd_group.title() == "List Sessions"
+    widget.close()
+    widget.deleteLater()

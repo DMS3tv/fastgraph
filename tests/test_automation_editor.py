@@ -147,3 +147,43 @@ def test_new_row_keeps_the_step_defaults(qapp, tmp_path: Path) -> None:
 
     assert step.to_dict() == AutomationStep().to_dict()
     widget.deleteLater()
+
+
+def test_active_automation_lists_hide_legacy_rnd_names() -> None:
+    from dms.automation import ACTIONS, CONDITIONS, TRIGGERS
+
+    assert "rnd_measurement_kept" not in TRIGGERS
+    assert "rnd_count_at_least" not in CONDITIONS
+    assert "list_count_at_least" in CONDITIONS
+    for stale in (
+        "rnd_start",
+        "rnd_save_session",
+        "rnd_load_session",
+        "rnd_export_selected",
+        "rnd_send_to_curator",
+    ):
+        assert stale not in ACTIONS
+    for current in (
+        "measure_bounds",
+        "list_save_session",
+        "list_load_session",
+        "list_export_selected",
+        "list_send_to_curator",
+    ):
+        assert current in ACTIONS
+
+
+def test_measure_bounds_automation_and_console_command(make_main_window) -> None:
+    window = make_main_window()
+    assert window.measure_tab.bounds_toggle.isChecked() is False
+
+    window.commands.run_automation(
+        AutomationDefinition(
+            name="Toggle Bounds",
+            steps=[AutomationStep(action="measure_bounds", value="on")],
+        )
+    )
+    assert window.measure_tab.bounds_toggle.isChecked() is True
+
+    window.commands.run_console_command("measure bounds off")
+    assert window.measure_tab.bounds_toggle.isChecked() is False

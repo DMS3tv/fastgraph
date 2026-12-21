@@ -581,6 +581,9 @@ class MeasureWorkspace(QWidget):
     def set_distortion_overlay(self, freqs, series) -> None:
         self.single.set_distortion_overlay(freqs, series)
 
+    def set_preference_bounds(self, bounds) -> None:
+        self.single.set_preference_bounds(bounds)
+
     def apply_theme(self, theme: str, brand_mode: bool = False) -> None:
         self.single.apply_theme(theme, brand_mode)
         self.two.apply_theme(theme, brand_mode)

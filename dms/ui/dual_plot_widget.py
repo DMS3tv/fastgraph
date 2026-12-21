@@ -13,10 +13,13 @@ from PyQt6.QtCore import QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PyQt6.QtWidgets import QFileDialog, QMenu, QVBoxLayout, QWidget
 
+from dms.curator.models import PreferenceBounds
 from dms.graph_display import (
     MEASURE_FREQUENCY_TICKS,
+    add_bounds_band,
     add_variation_band,
     retro_step_band,
+    retro_step_group,
     retro_step_series,
     stipple_trace_pen,
     uses_retro_steps,
@@ -196,6 +199,9 @@ class DualPlotWidget(QWidget):
         self._last_distortion: tuple[np.ndarray, dict] | None = None
         self._target_curve: tuple[np.ndarray, np.ndarray] | None = None
         self._reference_layers: list[tuple[str, np.ndarray, np.ndarray, str]] = []
+        self._reference_bands: list[tuple[str, VariationBand, str]] = []
+        self._preference_bounds: PreferenceBounds | None = None
+        self._bounds_items: list[object] = []
         self._compare_items: list[object] = []
         self._compare_legend: pg.LegendItem | None = None
         self._delta_mode = False
@@ -298,6 +304,7 @@ class DualPlotWidget(QWidget):
             right.setTextPen(pg.mkPen(foreground))
             distortion_freqs, distortion_series = self._last_distortion
             self.set_distortion_overlay(distortion_freqs, distortion_series)
+        self._redraw_preference_bounds()
         self._redraw_compare_layers()
         self.update()
 
@@ -336,7 +343,9 @@ class DualPlotWidget(QWidget):
         self.set_distortion_overlay(None, None)
         self._target_curve = None
         self._reference_layers = []
+        self._reference_bands = []
         self.set_delta_mode(False)
+        self._redraw_preference_bounds()
         self._redraw_compare_layers()
 
     def set_target_curve(
@@ -369,6 +378,60 @@ class DualPlotWidget(QWidget):
             cleaned.append((str(name), freqs, mag_db, str(color)))
         self._reference_layers = cleaned
         self._redraw_compare_layers()
+        self._reframe_y_axis()
+
+    def set_reference_bands(
+        self,
+        bands: list[tuple[str, VariationBand, str]] | None,
+    ) -> None:
+        """Draw ``(name, VariationBand, colour)`` sidebar variation bands, or clear them."""
+        cleaned: list[tuple[str, VariationBand, str]] = []
+        for entry in bands or []:
+            name, band, color = entry
+            if band is None or len(band.freqs) == 0:
+                continue
+            cleaned.append((str(name), band, str(color)))
+        self._reference_bands = cleaned
+        self._redraw_compare_layers()
+        self._reframe_y_axis()
+
+    def set_preference_bounds(self, bounds: PreferenceBounds | None) -> None:
+        """Draw preference bounds behind the traces, or hide them with ``None``."""
+        self._preference_bounds = bounds
+        self._redraw_preference_bounds()
+
+    def _redraw_preference_bounds(self) -> None:
+        for item in self._bounds_items:
+            self._bot_plot.removeItem(item)
+        self._bounds_items.clear()
+        bounds = self._preference_bounds
+        if self._delta_mode or bounds is None or not bounds.enabled:
+            return
+        if bounds.upper is None or bounds.lower is None:
+            return
+        if bounds.upper.mag_db is None or bounds.lower.mag_db is None:
+            return
+        freqs = np.array(bounds.upper.freqs, dtype=float, copy=True)
+        upper = np.array(bounds.upper.mag_db, dtype=float, copy=True)
+        lower = np.interp(freqs, bounds.lower.freqs, bounds.lower.mag_db)
+        if len(freqs) < 2:
+            return
+        colors = colors_for(self._theme, brand_mode=self._brand_mode)
+        tokens = tokens_for(self._theme, brand_mode=self._brand_mode)
+        shown = (freqs, upper, lower)
+        if self._uses_retro_steps():
+            shown = retro_step_group(freqs, (upper, lower))
+        items = add_bounds_band(
+            self._bot_plot,
+            *shown,
+            tokens=tokens,
+            color=ensure_graph_color("#969696", colors["plot_bg"]),
+            plot_curve=lambda f, m, pen=None: self._bot_plot.plot(f, m, pen=pen, antialias=True),
+        )
+        for item in items:
+            if hasattr(item, "setZValue"):
+                item.setZValue(-5)
+        self._bounds_items.extend(items)
 
     def set_delta_mode(self, enabled: bool) -> None:
         """Switch the bottom viewport between the response and a delta curve.
@@ -400,6 +463,7 @@ class DualPlotWidget(QWidget):
                 self._delta_zero_line = None
         if changed:
             self._redraw()
+            self._redraw_preference_bounds()
             self._redraw_compare_layers()
 
     def _redraw_compare_layers(self) -> None:
@@ -441,6 +505,31 @@ class DualPlotWidget(QWidget):
             item.setZValue(-1)
             self._compare_items.append(item)
             entries.append((item, name))
+
+        for name, band, color in self._reference_bands:
+            shown_band = retro_step_band(band) if self._uses_retro_steps() else band
+            display_color = ensure_graph_color(color, background)
+            outer = QColor(display_color)
+            outer.setAlpha(48)
+            inner = QColor(display_color)
+            inner.setAlpha(84)
+            extrema = QColor(outer)
+            extrema.setAlpha(round(outer.alpha() * 0.4))
+            median_pen = pg.mkPen(color=display_color, width=1.8)
+            band_items = add_variation_band(
+                self._bot_plot,
+                shown_band,
+                outer_brush=outer,
+                inner_brush=inner,
+                median_pen=median_pen,
+                extrema_brush=extrema,
+            )
+            for item in band_items:
+                if hasattr(item, "setZValue"):
+                    item.setZValue(-1)
+            self._compare_items.extend(band_items)
+            if band_items:
+                entries.append((band_items[-1], name))
 
         if not entries:
             return
@@ -690,7 +779,37 @@ class DualPlotWidget(QWidget):
         if self._delta_mode:
             self._bot_plot.setYRange(-_DELTA_Y_LIMIT_DB, _DELTA_Y_LIMIT_DB, padding=0)
         else:
-            self._auto_center_y(self._bot_plot, framed)
+            self._reframe_y_axis(framed)
+
+    def _reframe_y_axis(
+        self,
+        primary_curves: list[tuple[np.ndarray, np.ndarray]] | None = None,
+    ) -> None:
+        if self._delta_mode:
+            return
+        framed: list[tuple[np.ndarray, np.ndarray]] = (
+            list(primary_curves) if primary_curves is not None else []
+        )
+        if primary_curves is None:
+            if self._last_bottom_mode == "variation" and self._last_variation is not None:
+                framed.extend(
+                    [
+                        (self._last_variation.freqs, self._last_variation.p10),
+                        (self._last_variation.freqs, self._last_variation.p90),
+                    ]
+                )
+            else:
+                framed.extend(self._kept_curves)
+                if self._has_points(self._last_average):
+                    framed.append(self._last_average)
+            if self._has_points(self._pending):
+                framed.append(self._pending)
+        if not framed:
+            for _name, freqs, mag_db, _color in self._reference_layers:
+                framed.append((freqs, mag_db))
+            for _name, band, _color in self._reference_bands:
+                framed.extend([(band.freqs, band.p10), (band.freqs, band.p90)])
+        self._auto_center_y(self._bot_plot, framed)
 
     def _draw_variation_bottom(
         self, band: VariationBand | None

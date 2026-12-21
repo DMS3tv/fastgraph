@@ -94,7 +94,7 @@ class AutomationGuideWidget(QWidget):
             <h3>Common Row Pieces</h3>
             <ul>
               <li><b>When</b>: manual, app start, measurement kept, queue complete,
-              R&amp;D measurement kept, export complete, or app error.</li>
+              export complete, or app error.</li>
               <li><b>If</b>: leave as always, or check a variable, app state, or
               measurement count before the row runs.</li>
               <li><b>Target</b>: the tab, command, device label, channel number,
@@ -109,7 +109,7 @@ class AutomationGuideWidget(QWidget):
 
             <h3>Useful Actions</h3>
             <ul>
-              <li><b>navigate</b>: switch to Measure, R&amp;D, Curator, Automation,
+              <li><b>navigate</b>: switch to Measure, Curator, Automation,
               or Settings.</li>
               <li><b>switch_input_device</b>: target a saved input device label or
               index. This only runs while Fastgraph is idle.</li>
@@ -121,9 +121,11 @@ class AutomationGuideWidget(QWidget):
               variable named by Target.</li>
               <li><b>set_variable</b>, <b>increment_variable</b>, and
               <b>clear_variable</b>: keep temporary state during one run.</li>
-              <li><b>rnd_start</b>, <b>rnd_save_session</b>,
-              <b>rnd_export_selected</b>, and <b>rnd_send_to_curator</b>: run common
-              R&amp;D actions.</li>
+              <li><b>measure_bounds</b>: toggle preference bounds on the Measure
+              graph (Value: <code>on</code> or <code>off</code>).</li>
+              <li><b>list_save_session</b>, <b>list_load_session</b>,
+              <b>list_export_selected</b>, and <b>list_send_to_curator</b>: run common
+              measurements list actions.</li>
             </ul>
 
             <h3>Example: Prep A Measurement</h3>
@@ -141,18 +143,18 @@ class AutomationGuideWidget(QWidget):
             <ol>
               <li><b>always</b> / <b>prompt_yes_no</b> / Target:
               <code>do_export</code> / Value: <code>Export the current average?</code></li>
-              <li><b>variable_is_true</b> / Left: <code>do_export</code> /
+              <li><b>variable_true</b> / Left: <code>do_export</code> /
               <b>export_average</b></li>
-              <li><b>variable_is_true</b> / Left: <code>do_export</code> /
+              <li><b>variable_true</b> / Left: <code>do_export</code> /
               <b>prompt_info</b> / Target: <code>Export finished.</code></li>
             </ol>
 
-            <h3>Example: R&amp;D Keep Follow-Up</h3>
+            <h3>Example: Queue Complete Follow-Up</h3>
             <ol>
-              <li>Set <b>When</b> to <code>rnd_measurement_kept</code>.</li>
+              <li>Set <b>When</b> to <code>queue_complete</code>.</li>
               <li><b>always</b> / <b>prompt_info</b> / Target:
-              <code>R&amp;D measurement was kept.</code></li>
-              <li><b>always</b> / <b>rnd_save_session</b></li>
+              <code>Queue finished.</code></li>
+              <li><b>always</b> / <b>list_save_session</b></li>
             </ol>
 
             <h3>Safety Notes</h3>
@@ -301,6 +303,10 @@ class EventsWidget(DitherSurface):
             self._current_path = path
             self._name.setText(automation.name)
             self._enabled.setChecked(automation.enabled)
+            self._trigger.clear()
+            self._trigger.addItems(TRIGGERS)
+            if self._trigger.findText(automation.trigger) < 0:
+                self._trigger.addItem(automation.trigger)
             self._trigger.setCurrentText(automation.trigger)
             self._description.setPlainText(automation.description)
             self._steps.setRowCount(0)
@@ -345,6 +351,8 @@ class EventsWidget(DitherSurface):
         self._steps.insertRow(row)
         condition = QComboBox()
         condition.addItems(CONDITIONS)
+        if condition.findText(step.condition.kind) < 0:
+            condition.addItem(step.condition.kind)
         condition.setCurrentText(step.condition.kind)
         self._steps.setCellWidget(row, _COL_CONDITION, condition)
         self._steps.setItem(row, _COL_LEFT, QTableWidgetItem(step.condition.left))
@@ -352,6 +360,8 @@ class EventsWidget(DitherSurface):
         self._steps.setItem(row, _COL_CONDITION_VALUE, QTableWidgetItem(step.condition.value))
         action = QComboBox()
         action.addItems(ACTIONS)
+        if action.findText(step.action) < 0:
+            action.addItem(step.action)
         action.setCurrentText(step.action)
         self._steps.setCellWidget(row, _COL_ACTION, action)
         self._steps.setItem(row, _COL_TARGET, QTableWidgetItem(step.target))

@@ -539,6 +539,75 @@ class RnDWidget(QWidget):
         self._redraw()
         self.state_changed.emit()
 
+    def add_measurement_to_group(
+        self,
+        measurement: RnDMeasurement,
+        group_id: str,
+        *,
+        inherit_default_hrtf: bool = False,
+    ) -> RnDGroup | None:
+        """Append a single measurement to an existing group in the list."""
+        group = self.session.group_by_id(group_id)
+        if group is None:
+            return None
+        colors = theme_trace_palette(self._theme, brand_mode=self._brand_mode)
+        measurement.color = colors[len(self.session.measurements) % len(colors)]
+        if inherit_default_hrtf and not measurement.hrtf_path and self.session.hrtf_path:
+            measurement.hrtf_path = str(self.session.hrtf_path)
+            measurement.hrtf_name = self.session.hrtf_name or rnd_display.hrtf_label(
+                measurement.hrtf_path,
+                "",
+            )
+        elif measurement.hrtf_path and not measurement.hrtf_name:
+            measurement.hrtf_name = rnd_display.hrtf_label(measurement.hrtf_path, "")
+        self.session.measurements.append(measurement)
+        group.measurement_ids.append(measurement.id)
+        self.session.selected_id = measurement.id
+        self.session.repair_ordering()
+        self._sync_tree()
+        signals_blocked = self._tree.blockSignals(True)
+        try:
+            self._select_id(measurement.id)
+        finally:
+            self._tree.blockSignals(signals_blocked)
+        self._sync_detail_panel()
+        self._redraw()
+        self.state_changed.emit()
+        return group
+
+    def remove_measurement_by_id(
+        self,
+        measurement_id: str,
+        *,
+        remove_empty_group: bool = True,
+    ) -> bool:
+        """Remove one measurement by id, optionally dropping its group if now empty."""
+        if self.session.measurement_by_id(measurement_id) is None:
+            return False
+        parent_group_id = self.session.parent_group_id(measurement_id)
+        self.session.measurements = [
+            item for item in self.session.measurements if item.id != measurement_id
+        ]
+        self.session.ungrouped_order = [
+            item_id for item_id in self.session.ungrouped_order if item_id != measurement_id
+        ]
+        for group in self.session.groups:
+            group.measurement_ids = [
+                item_id for item_id in group.measurement_ids if item_id != measurement_id
+            ]
+        if remove_empty_group and parent_group_id is not None:
+            group = self.session.group_by_id(parent_group_id)
+            if group is not None and not group.measurement_ids:
+                self.session.groups = [
+                    item for item in self.session.groups if item.id != parent_group_id
+                ]
+        self.session.repair_ordering()
+        self._sync_tree()
+        self._sync_detail_panel()
+        self._redraw()
+        self.state_changed.emit()
+        return True
+
     def selected_measurement(self) -> RnDMeasurement | None:
         item = self._tree.currentItem()
         if item is None or item.data(0, ROLE_KIND) != KIND_MEASUREMENT:
@@ -1558,35 +1627,71 @@ class RnDWidget(QWidget):
 
     def visible_overlay_layers(self) -> list[tuple[str, np.ndarray, np.ndarray, str]]:
         """Return currently checked measurements and groups for overlaying on Measure."""
+        layers, _bands = self.visible_overlay_data()
+        return layers
+
+    def visible_overlay_data(
+        self,
+        *,
+        fallback_hrtf=None,
+        force_group_variation: bool = False,
+    ) -> tuple[
+        list[tuple[str, np.ndarray, np.ndarray, str]],
+        list[tuple[str, VariationBand, str]],
+    ]:
+        """Return visible curve layers and variation bands for the Measure graph."""
         layers: list[tuple[str, np.ndarray, np.ndarray, str]] = []
-        for measurement, mag in self._visible_measurements_for_group(None, top=True):
-            layers.append(
-                (
-                    measurement.name,
-                    np.asarray(measurement.freqs, dtype=float),
-                    mag,
-                    measurement.color,
-                )
-            )
+        bands: list[tuple[str, VariationBand, str]] = []
+        variation_hrtf = fallback_hrtf is not None and getattr(fallback_hrtf, "is_variation", False)
+
+        def _measurement_curve(
+            measurement: RnDMeasurement, group: RnDGroup | None = None
+        ) -> tuple[np.ndarray, np.ndarray]:
+            freqs = np.array(measurement.freqs, dtype=float, copy=True)
+            mag = self._display_mag(measurement, group)
+            if (
+                fallback_hrtf is not None
+                and not variation_hrtf
+                and not (measurement.hrtf_path or measurement.hrtf_name)
+            ):
+                mag = fallback_hrtf.apply(freqs, mag)
+            return rnd_display.smooth_curve(freqs, mag, self.session.smoothing_fraction)
+
+        for measurement, _mag in self._visible_measurements_for_group(None, top=True):
+            freqs, mag = _measurement_curve(measurement, group=None)
+            layers.append((measurement.name, freqs, mag, measurement.color))
+
         for group in self.session.groups:
             if not group.visible:
                 continue
             members = self._measurements_for_group_view(group, top=True)
             if not members:
                 continue
-            if group.variation_enabled and len(members) >= 2:
-                displayed = [rnd_display.with_mag(m, self._display_mag(m, group)) for m in members]
-                band = group_variation(displayed)
+            use_variation = (group.variation_enabled or force_group_variation) and len(members) >= 2
+            if use_variation:
+                displayed = []
+                for measurement in members:
+                    freqs = np.array(measurement.freqs, dtype=float, copy=True)
+                    mag = self._display_mag(measurement, group)
+                    if (
+                        fallback_hrtf is not None
+                        and not variation_hrtf
+                        and not (measurement.hrtf_path or measurement.hrtf_name)
+                    ):
+                        mag = fallback_hrtf.apply(freqs, mag)
+                    displayed.append(rnd_display.with_mag(measurement, mag))
+                band = group_variation(
+                    displayed, smoothing_fraction=self.session.smoothing_fraction
+                )
                 if band is not None:
-                    freqs, median = rnd_display.smooth_curve(
-                        band.freqs, band.median, self.session.smoothing_fraction
-                    )
-                    layers.append((f"{group.name} (avg)", freqs, median, group.color))
+                    if variation_hrtf:
+                        band = fallback_hrtf.apply_to_variation(band)
+                    bands.append((f"{group.name} (var)", band, group.color))
                     continue
             for measurement in members:
-                freqs, mag = self.displayed_measurement_curve(measurement, group=group)
+                freqs, mag = _measurement_curve(measurement, group=group)
                 layers.append((f"{group.name} · {measurement.name}", freqs, mag, measurement.color))
-        return layers
+        return layers, bands
 
     def displayed_measurement_curve(
         self,

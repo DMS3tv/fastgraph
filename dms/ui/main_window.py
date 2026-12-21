@@ -151,6 +151,7 @@ class MainWindow(QMainWindow):
                 preserve_standard=False,
             )
         self.measure.restore_hrtf_state()
+        self.measure.sync_preference_bounds()
         self.measure_compare.restore()
         self.devices.refresh_devices()
         self.devices.start_level_monitor()
@@ -518,19 +519,18 @@ class MainWindow(QMainWindow):
             self._shortcut_start_measurement()
         elif action == "fail_review":
             self._shortcut_fail_review()
+        elif action == "toggle_list":
+            if self._tabs.currentIndex() == 0:
+                visible = self.measure_tab.sidebar_container.isVisible()
+                self.measure_tab.set_sidebar_visible(not visible)
         elif action.startswith("tab_"):
             self._shortcut_switch_tab(action)
 
     def _shortcut_start_measurement(self) -> None:
-        if self._tabs.currentWidget() is self._rnd_widget:
-            self.rnd.start_measurement()
-            return
         if self._tabs.currentIndex() == 0:
             self.measure.start_queue()
             return
-        self._statusbar.showMessage(
-            "Shortcut ignored: switch to Measure or R&D to start a measurement."
-        )
+        self._statusbar.showMessage("Shortcut ignored: switch to Measure to start a measurement.")
 
     def _shortcut_fail_review(self) -> None:
         if self.measure.queue.state != QueueState.PASS_FAIL:
@@ -541,14 +541,12 @@ class MainWindow(QMainWindow):
         self.measure.on_fail()
 
     def _sync_sidebar_overlays(self) -> None:
+        if hasattr(self, "measure"):
+            self.measure.sync_from_list_removals()
         if hasattr(self, "measure_compare"):
             self.measure_compare.sync_layers()
 
     def _shortcut_switch_tab(self, action: str) -> None:
-        if action == "tab_rnd":
-            self._tabs.setCurrentIndex(0)
-            self.measure_tab.set_sidebar_visible(True)
-            return
         tab_map = {
             "tab_measure": 0,
             "tab_curator": 1,
@@ -799,10 +797,10 @@ class MainWindow(QMainWindow):
             self._bluetooth_mode_toggle,
             self.measure_tab.variation_toggle,
             self.measure_tab.distortion_toggle,
+            self.measure_tab.bounds_toggle,
             self.measure_tab.level_mode_combo,
             self.measure_tab.hrtf_combo,
             self.measure_tab.undo_btn,
-            self.measure_tab.clear_btn,
             self._metadata_btn,
             self._clear_metadata_btn,
             self.measure_tab.advanced_windows_drivers_toggle,
@@ -834,12 +832,6 @@ class MainWindow(QMainWindow):
             else len(self.measure.kept_curves)
         )
         self.measure_tab.undo_btn.setEnabled(idle and active_count > 0)
-        has_measurements = (
-            bool(self.measure.two_channel_pairs) or self.measure.queue.pending_pair is not None
-            if self.measure.two_channel_enabled
-            else bool(self.measure.kept_curves) or self.measure.queue.pending_curve is not None
-        )
-        self.measure_tab.clear_btn.setEnabled(idle and has_measurements)
         self.measure_io.sync_export_button()
 
     def _save_metadata_overlay(self) -> None:

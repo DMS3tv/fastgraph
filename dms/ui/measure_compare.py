@@ -251,12 +251,19 @@ class MeasureCompare(QObject):
             for index, layer in enumerate(self._measure_reference_layers[:_MAX_REFERENCE_LAYERS])
         ]
         rnd_widget = getattr(self._window, "_rnd_widget", None)
-        sidebar_layers = (
-            rnd_widget.visible_overlay_layers()
-            if rnd_widget is not None and not self._window.measure.two_channel_enabled
-            else []
-        )
+        if rnd_widget is not None and not self._window.measure.two_channel_enabled:
+            active_hrtf = (
+                self._window.measure.hrtf if self._window.measure.is_hrtf_active() else None
+            )
+            force_var = self._window.measure.bottom_view_mode() == "variation"
+            sidebar_layers, sidebar_bands = rnd_widget.visible_overlay_data(
+                fallback_hrtf=active_hrtf,
+                force_group_variation=force_var,
+            )
+        else:
+            sidebar_layers, sidebar_bands = [], []
         single.set_reference_layers(compare_layers + sidebar_layers)
+        single.set_reference_bands(sidebar_bands)
 
     def delta_result(
         self,

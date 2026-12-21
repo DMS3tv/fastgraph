@@ -124,7 +124,7 @@ def test_cancel_clears_two_channel_pending_state(make_main_window) -> None:
     assert window.measure.queue.pending_pair_first_raw is None
     assert window.measure.queue.pending_pair_first_diagnostics is None
     assert window.measure.queue.stage == 0
-    assert window.measure_tab.clear_btn.isEnabled() is False
+    assert window.measure.has_kept_measurements() is False
 
 
 def test_device_error_is_terminal_in_two_channel_mode(make_main_window, monkeypatch) -> None:

@@ -25,7 +25,8 @@ from PyQt6.QtWidgets import QCheckBox, QMessageBox
 
 from dms.audio_engine import SweepWorker
 from dms.channel_balance import ChannelBalanceEngine, frequency_limit
-from dms.curator.parser import load_two_column_txt_curve
+from dms.curator.models import PreferenceBounds
+from dms.curator.parser import load_preference_bounds, load_two_column_txt_curve
 from dms.hrtf import HRTFCurve
 from dms.measure_queue import MAX_SWEEP_ATTEMPTS, MeasurementQueue, QueueState
 from dms.measurement_alignment import (
@@ -54,6 +55,7 @@ from dms.processing import (
     percentile_band,
     smooth_fractional_octave,
 )
+from dms.rnd.models import RnDGroup, RnDMeasurement
 from dms.session import SessionData
 from dms.settings_manager import config_dir
 from dms.two_channel import (
@@ -63,6 +65,7 @@ from dms.two_channel import (
     curve_label_for_selection,
     shared_normalize_pair_at_1khz,
 )
+from dms.ui import rnd_group_ops
 from dms.ui.measure_dialogs import PassFailDialog
 from dms.ui.sweep_runner import SweepRunner
 
@@ -80,6 +83,9 @@ _DISTORTION_MIN_SNR_DB = 20.0
 _QUEUE_AMBIENT_WARN_DBFS = -45.0
 ROOT_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 HRTF_DIR = ROOT_DIR / "HRTFs"
+BOUNDS_DIR = ROOT_DIR / "Bounds"
+UPPER_BOUNDS_PATH = BOUNDS_DIR / "- Upper Bounds.txt"
+LOWER_BOUNDS_PATH = BOUNDS_DIR / "- Lower Bounds.txt"
 
 
 class _BalanceThread(QThread):
@@ -133,6 +139,39 @@ class MeasureController(QObject):
         self.sweep_runner.idle.connect(self._on_sweep_thread_finished)
         self.kept_distortion: HarmonicAnalysis | None = None
         self.pass_fail_dialog: PassFailDialog | None = None
+        self._active_queue_group_id: str | None = None
+        self._active_queue_target: int = 0
+        self._preference_bounds: PreferenceBounds = self._load_preference_bounds()
+
+    @staticmethod
+    def _load_preference_bounds() -> PreferenceBounds:
+        if not (UPPER_BOUNDS_PATH.exists() and LOWER_BOUNDS_PATH.exists()):
+            return PreferenceBounds(enabled=False)
+        try:
+            bounds = load_preference_bounds(UPPER_BOUNDS_PATH, LOWER_BOUNDS_PATH)
+        except Exception:
+            return PreferenceBounds(enabled=False)
+        bounds.enabled = False
+        return bounds
+
+    def preference_bounds_enabled(self) -> bool:
+        toggle = getattr(getattr(self._window, "measure_tab", None), "bounds_toggle", None)
+        if toggle is not None:
+            return bool(toggle.isChecked())
+        return bool(self._settings.get("measure_preference_bounds"))
+
+    def on_preference_bounds_changed(self, *_args) -> None:
+        toggle = self._window.measure_tab.bounds_toggle
+        enabled = bool(toggle.isChecked())
+        self._settings.set("measure_preference_bounds", enabled)
+        self._preference_bounds.enabled = enabled
+        self.curves_changed.emit(False)
+
+    def sync_preference_bounds(self) -> None:
+        enabled = self.preference_bounds_enabled()
+        self._preference_bounds.enabled = enabled
+        if hasattr(self._window, "_plots"):
+            self._window._plots.set_preference_bounds(self._preference_bounds if enabled else None)
 
     def on_two_channel_toggled(self, _state: int) -> None:
         if self.queue.state != QueueState.IDLE:
@@ -187,6 +226,7 @@ class MeasureController(QObject):
         self._window.measure_tab.distortion_toggle.setVisible(
             not balance and not self.two_channel_enabled
         )
+        self._window.measure_tab.bounds_toggle.setVisible(not balance)
         self._window.measure_tab.hrtf_toggle.setVisible(not balance)
         self._window.measure_tab.hrtf_combo.setVisible(not balance)
         self._window.measure_tab.hrtf_label.setVisible(not balance)
@@ -474,6 +514,8 @@ class MeasureController(QObject):
         self.queue.target = int(self._window.measure_tab.queue_n_spin.value())
         self.queue.index = 0
         self.queue.attempts = 0
+        self._active_queue_group_id = None
+        self._active_queue_target = self.queue.target
         overrides = (
             self._settings.session_overrides()
             if hasattr(self._settings, "session_overrides")
@@ -878,8 +920,20 @@ class MeasureController(QObject):
             if self.queue.pending_pair is None:
                 return
             self.close_pass_fail_dialog()
-            self.two_channel_pairs.append(self.queue.pending_pair)
-            self.kept_pair_meta.append({"timing_quality": self.queue.last_timing_quality})
+            pair = self.queue.pending_pair
+            self.two_channel_pairs.append(pair)
+            pair_ids: list[str] = []
+            left_id, _ = self._record_measurement_in_list(pair.channel_1, label_suffix="L")
+            right_id, _ = self._record_measurement_in_list(pair.channel_2, label_suffix="R")
+            for item_id in (left_id, right_id):
+                if item_id:
+                    pair_ids.append(item_id)
+            self.kept_pair_meta.append(
+                {
+                    "timing_quality": self.queue.last_timing_quality,
+                    "list_measurement_ids": pair_ids,
+                }
+            )
             self.kept_distortion = self.queue.last_distortion
             self.queue.pending_pair = None
             self.queue.pending_pair_first_raw = None
@@ -904,12 +958,16 @@ class MeasureController(QObject):
             return
 
         self.close_pass_fail_dialog()
-        self.kept_curves.append(self.queue.pending_curve)
+        kept_curve = self.queue.pending_curve
+        self.kept_curves.append(kept_curve)
+        list_measurement_id, list_group_id = self._record_measurement_in_list(kept_curve)
         self.kept_sweep_meta.append(
             {
                 "diagnostics": self.queue.last_diagnostics,
                 "timing_quality": self.queue.last_timing_quality,
                 "distortion": self.queue.last_distortion,
+                "list_measurement_id": list_measurement_id,
+                "list_group_id": list_group_id,
             }
         )
         self.kept_distortion = self.queue.last_distortion
@@ -967,6 +1025,8 @@ class MeasureController(QObject):
         self.abort_active_sweep()
         self.close_pass_fail_dialog()
         self.queue.reset()
+        self._active_queue_group_id = None
+        self._active_queue_target = 0
         self.queue.state = QueueState.IDLE
         self._window.measure_tab.sweep_progress.setValue(0)
         self.update_queue_progress()
@@ -977,6 +1037,8 @@ class MeasureController(QObject):
 
     def finish_queue(self) -> None:
         self.queue.reset()
+        self._active_queue_group_id = None
+        self._active_queue_target = 0
         self.queue.state = QueueState.IDLE
         self._window.measure_tab.sweep_progress.setValue(100)
         self.state_changed.emit()
@@ -984,6 +1046,132 @@ class MeasureController(QObject):
         match = self._window.measure_compare.target_match_message()
         self._window.show_status(f"Queue complete. {match}" if match else "Queue complete.")
         self._window.commands.trigger("queue_complete")
+
+    def _list_identity_base(self) -> str:
+        session = getattr(self._window, "_session", None)
+        if session is not None:
+            parts = [
+                str(getattr(session, "brand", "") or "").strip(),
+                str(getattr(session, "model", "") or "").strip(),
+            ]
+            identity = " ".join(part for part in parts if part).strip()
+            if identity:
+                return identity
+        return "Measurement"
+
+    def _record_measurement_in_list(
+        self,
+        curve: tuple[np.ndarray, np.ndarray],
+        *,
+        name_override: str | None = None,
+        label_suffix: str = "",
+        force_group: bool | None = None,
+    ) -> tuple[str | None, str | None]:
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is None:
+            return None, None
+        freqs, mag_db = curve
+        existing_names = {item.name for item in rnd_widget.session.measurements}
+        if name_override:
+            base_name = name_override.strip() or self._list_identity_base()
+        else:
+            base_name = self._list_identity_base()
+            if label_suffix:
+                base_name = f"{base_name} {label_suffix}"
+        name = rnd_group_ops.unique_name(base_name, existing_names)
+        session = getattr(self._window, "_session", None)
+        metadata = session.to_dict() if session is not None and hasattr(session, "to_dict") else {}
+        rig = str(getattr(session, "rig", "") or "") if session is not None else ""
+        devices = getattr(self._window, "devices", None)
+        input_label = devices.current_input_device_label() if devices is not None else ""
+        output_label = devices.current_output_device_label() if devices is not None else ""
+        input_channel_index = devices.current_input_channel() if devices is not None else 0
+        channel_label = f"Ch {input_channel_index + 1}"
+        measurement = RnDMeasurement(
+            name=name,
+            freqs=np.array(freqs, dtype=float, copy=True),
+            mag_db=np.array(mag_db, dtype=float, copy=True),
+            metadata=metadata,
+            rig=rig,
+            input_device_label=input_label,
+            input_channel_index=input_channel_index,
+            input_channel_label=channel_label,
+            output_device_label=output_label,
+            top_visible=True,
+            pinned=False,
+            hrtf_path="",
+            hrtf_name="",
+        )
+        should_group = (
+            force_group
+            if force_group is not None
+            else (self._active_queue_target > 1 or self.queue.target > 1)
+        )
+        if should_group:
+            existing_group = (
+                rnd_widget.session.group_by_id(self._active_queue_group_id)
+                if self._active_queue_group_id
+                else None
+            )
+            if existing_group is None:
+                group_names = {group.name for group in rnd_widget.session.groups}
+                group_base = self._list_identity_base()
+                if group_base == "Measurement":
+                    group_base = "Queue"
+                group_name = rnd_group_ops.unique_name(group_base, group_names)
+                group = RnDGroup(
+                    name=group_name,
+                    visible=True,
+                    expanded=True,
+                    pinned=False,
+                    variation_enabled=False,
+                )
+                rnd_widget.add_measurement_batch(
+                    [measurement],
+                    group=group,
+                    inherit_default_hrtf=False,
+                )
+                self._active_queue_group_id = group.id
+                return measurement.id, group.id
+            rnd_widget.add_measurement_to_group(
+                measurement,
+                existing_group.id,
+                inherit_default_hrtf=False,
+            )
+            return measurement.id, existing_group.id
+        rnd_widget.add_measurement_batch(
+            [measurement],
+            inherit_default_hrtf=False,
+        )
+        return measurement.id, None
+
+    def sync_from_list_removals(self) -> None:
+        """Drop any kept_curves whose linked sidebar measurement was deleted."""
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
+        if rnd_widget is None or not self.kept_sweep_meta:
+            return
+        if len(self.kept_curves) != len(self.kept_sweep_meta):
+            return
+        live_ids = {item.id for item in rnd_widget.session.measurements}
+        kept_curves: list[tuple[np.ndarray, np.ndarray]] = []
+        kept_meta: list[dict] = []
+        removed = False
+        for curve, meta in zip(self.kept_curves, self.kept_sweep_meta):
+            linked_id = meta.get("list_measurement_id") if isinstance(meta, dict) else None
+            if linked_id and linked_id not in live_ids:
+                removed = True
+                continue
+            kept_curves.append(curve)
+            kept_meta.append(meta)
+        if not removed:
+            return
+        self.kept_curves = kept_curves
+        self.kept_sweep_meta = kept_meta
+        self.recompute_average()
+        self.recompute_variation()
+        self.update_queue_progress()
+        self._window.measure_io.sync_export_button()
+        self.state_changed.emit()
 
     def update_queue_progress(self) -> None:
         target = max(0, self.queue.target)
@@ -1220,6 +1408,9 @@ class MeasureController(QObject):
     def _redraw(self, show_pending: bool = False) -> None:
         overlay_freqs, overlay_series = self._distortion_overlay_series()
         self._window._plots.set_distortion_overlay(overlay_freqs, overlay_series)
+        bounds_on = self.preference_bounds_enabled()
+        self._preference_bounds.enabled = bounds_on
+        self._window._plots.set_preference_bounds(self._preference_bounds if bounds_on else None)
         self._window.measure_compare.sync_layers()
         delta_on = self._window.measure_compare.delta_view_enabled()
         if self.two_channel_enabled:
@@ -1269,29 +1460,41 @@ class MeasureController(QObject):
         self.recompute_variation()
 
         active_hrtf = self.hrtf if self.is_hrtf_active() else None
+        unlinked_curves = [
+            curve
+            for index, curve in enumerate(self.kept_curves)
+            if not (
+                index < len(self.kept_sweep_meta)
+                and isinstance(self.kept_sweep_meta[index], dict)
+                and self.kept_sweep_meta[index].get("list_measurement_id")
+            )
+        ]
+        all_backed_by_list = bool(self.kept_curves) and not unlinked_curves
         kept = [
             (freqs, active_hrtf.apply(freqs, mag_db) if active_hrtf else mag_db)
-            for freqs, mag_db in self.kept_curves
+            for freqs, mag_db in unlinked_curves
         ]
         pending = self.queue.pending_curve if self.queue.state == QueueState.PASS_FAIL else None
         if pending is not None and active_hrtf is not None:
             pending = (pending[0], active_hrtf.apply(*pending))
 
         bottom_mode = self.bottom_view_mode()
+        shown_avg = None if all_backed_by_list else avg
+        shown_variation = None if all_backed_by_list else self.variation
         if delta_on:
             delta = self._window.measure_compare.delta_result(
                 self.bottom_curve_for_display_and_export()
             )
             if delta is not None:
-                avg = (delta.freqs, delta.delta_db)
+                shown_avg = (delta.freqs, delta.delta_db)
                 bottom_mode = "average"
             pending_delta = self._window.measure_compare.delta_result(pending)
             pending = (pending_delta.freqs, pending_delta.delta_db) if pending_delta else None
 
         self._window._plots.update_curves(
             kept=kept,
-            average=avg,
-            variation=self.variation,
+            average=shown_avg,
+            variation=shown_variation,
             bottom_mode=bottom_mode,
             pending=pending,
             animate_pending=show_pending and pending is not None,
@@ -1515,15 +1718,31 @@ class MeasureController(QObject):
 
         loaded = 0
         failed: list[str] = []
+        valid_paths: list[tuple[str, tuple[np.ndarray, np.ndarray]]] = []
         for path in paths:
             try:
                 curve = load_two_column_txt_curve(path, label="Measurement")
             except Exception as exc:
                 failed.append(f"{Path(path).name}: {exc}")
                 continue
+            valid_paths.append((path, curve))
+        self._active_queue_group_id = None
+        group_import = len(valid_paths) > 1
+        for path, curve in valid_paths:
             self.kept_curves.append(curve)
-            self.kept_sweep_meta.append({})
+            list_measurement_id, list_group_id = self._record_measurement_in_list(
+                curve,
+                name_override=Path(path).stem,
+                force_group=group_import,
+            )
+            self.kept_sweep_meta.append(
+                {
+                    "list_measurement_id": list_measurement_id,
+                    "list_group_id": list_group_id,
+                }
+            )
             loaded += 1
+        self._active_queue_group_id = None
 
         if loaded > 0:
             self.recompute_average()
@@ -1637,19 +1856,25 @@ class MeasureController(QObject):
 
         self.kept_distortion = None
 
+        rnd_widget = getattr(self._window, "_rnd_widget", None)
         if self.two_channel_enabled:
             if not self.two_channel_pairs:
                 return
             self.two_channel_pairs.pop()
-            if self.kept_pair_meta:
-                self.kept_pair_meta.pop()
+            popped_meta = self.kept_pair_meta.pop() if self.kept_pair_meta else {}
+            if rnd_widget is not None and isinstance(popped_meta, dict):
+                for item_id in popped_meta.get("list_measurement_ids") or []:
+                    rnd_widget.remove_measurement_by_id(item_id, remove_empty_group=True)
             self.recompute_two_channel_results()
         else:
             if not self.kept_curves:
                 return
             self.kept_curves.pop()
-            if self.kept_sweep_meta:
-                self.kept_sweep_meta.pop()
+            popped_meta = self.kept_sweep_meta.pop() if self.kept_sweep_meta else {}
+            if rnd_widget is not None and isinstance(popped_meta, dict):
+                item_id = popped_meta.get("list_measurement_id")
+                if item_id:
+                    rnd_widget.remove_measurement_by_id(item_id, remove_empty_group=True)
             self.recompute_average()
             self.recompute_variation()
         self.update_queue_progress()

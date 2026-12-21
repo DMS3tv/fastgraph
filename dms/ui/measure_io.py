@@ -911,13 +911,3 @@ class MeasureIO(QObject):
             )
             window.measure_tab.upload_btn.setToolTip("Upload the current average to Squiglink.")
         window.measure_tab.undo_btn.setEnabled(idle and window.measure.active_measure_count() > 0)
-        window.measure_tab.clear_btn.setEnabled(
-            idle
-            and (
-                bool(window.measure.two_channel_pairs)
-                or window.measure.queue.pending_pair is not None
-                if window.measure.two_channel_enabled
-                else bool(window.measure.kept_curves)
-                or window.measure.queue.pending_curve is not None
-            )
-        )

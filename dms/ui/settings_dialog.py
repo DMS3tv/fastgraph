@@ -238,8 +238,6 @@ class SettingsWidget(QWidget):
 
         self._safety_group = QGroupBox("Safety")
         safety_layout = QVBoxLayout(self._safety_group)
-        self._confirm_clear = QCheckBox("Confirm before clearing measurements")
-        safety_layout.addWidget(self._confirm_clear)
         self._confirm_clear_metadata = QCheckBox("Confirm before clearing headphone metadata")
         safety_layout.addWidget(self._confirm_clear_metadata)
         self._save_failed_recordings = QCheckBox("Save failed recordings for diagnosis")
@@ -252,7 +250,7 @@ class SettingsWidget(QWidget):
         layout.addWidget(self._safety_group)
 
     def _build_folder_groups(self, layout: QVBoxLayout) -> None:
-        self._rnd_group = QGroupBox("R&&D Sessions")
+        self._rnd_group = QGroupBox("List Sessions")
         rnd_layout = QVBoxLayout(self._rnd_group)
         rnd_row = QHBoxLayout()
         self._rnd_session_dir = QLineEdit()
@@ -309,7 +307,7 @@ class SettingsWidget(QWidget):
 
         shortcut_hint = QLabel(
             "Shortcuts save immediately. Empty bindings are disabled. "
-            "Enter starts the active measurement workspace unless you are typing in an editor."
+            "Enter starts a measurement on the Measure tab unless you are typing in an editor."
         )
         shortcut_hint.setWordWrap(True)
         shortcut_hint.setProperty("tone", "muted")
@@ -350,9 +348,6 @@ class SettingsWidget(QWidget):
         )
         self._timing_drift_max_ms.editingFinished.connect(
             lambda: self._save("timing_drift_max_ms", self._timing_drift_max_ms.value())
-        )
-        self._confirm_clear.toggled.connect(
-            lambda checked: self._save("confirm_clear_measurements", checked)
         )
         self._confirm_clear_metadata.toggled.connect(
             lambda checked: self._save("confirm_clear_metadata", checked)
@@ -408,7 +403,7 @@ class SettingsWidget(QWidget):
         current = self._rnd_session_dir.text().strip()
         chosen = QFileDialog.getExistingDirectory(
             self,
-            "Choose R&D Session Folder",
+            "Choose List Session Folder",
             current,
         )
         if not chosen:
@@ -464,7 +459,6 @@ class SettingsWidget(QWidget):
             self._snr_warn,
             self._end_conf_min,
             self._timing_drift_max_ms,
-            self._confirm_clear,
             self._confirm_clear_metadata,
             self._save_failed_recordings,
             self._rnd_session_dir,
@@ -494,7 +488,6 @@ class SettingsWidget(QWidget):
             self._snr_warn.setValue(float(self._settings.get("snr_warn_db")))
             self._end_conf_min.setValue(float(self._settings.get("end_marker_confidence_min")))
             self._timing_drift_max_ms.setValue(float(self._settings.get("timing_drift_max_ms")))
-            self._confirm_clear.setChecked(bool(self._settings.get("confirm_clear_measurements")))
             self._confirm_clear_metadata.setChecked(
                 bool(self._settings.get("confirm_clear_metadata"))
             )

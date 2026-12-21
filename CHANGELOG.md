@@ -1,7 +1,33 @@
 # Changelog
 
-## Unreleased
+## [0.6.0] - 2026-12-20
 
+A major interface overhaul that simplifies FastGraph into a calm, modern
+precision instrument with a unified measurement workspace.
+
+### Highlights
+
+- **Unified Measure workspace.** Measure and R&D are combined into one
+  workspace with a collapsible left **Measurements, Groups & Notes** sidebar
+  (`List` button or `L`). Each kept measurement is added directly to the list,
+  multi-measurement queues automatically group together, and each row's **Show**
+  and **Var** checkboxes toggle traces and shaded variation bands directly on
+  the main graph. The **Clear All** button has been removed in favor of
+  managing items from the list and **Undo**, and a new **Bounds** toggle turns
+  preference bounds on or off right in the plot controls bar.
+- **Redesigned top navigation and left-sidebar Curator.** Primary navigation
+  is now a clean **Measure | Curator** switcher on the left, with live
+  headphone/rig metadata, **Inputs**, **Bluetooth**, **Automation**, and
+  **Settings** on the right. Curator's layer and view inspector now sits on the
+  left to match Measure.
+- **Updated shortcuts, Settings, and Automation.** Removed stale R&D tab
+  shortcuts and renumbered the four tabs to `Shift+1`–`Shift+4` (with `L` to
+  toggle the Measurements List). Removed the retired **Confirm before clearing
+  measurements** checkbox in Settings and renamed **R&D Sessions** to **List
+  Sessions**. Updated Automation triggers/actions/conditions and the built-in
+  guide with `measure_bounds` and `list_*` actions (while keeping legacy
+  `rnd_*` automation files loadable), and added `measure bounds on|off` and
+  `preference_bounds` to the console.
 - **Delta view across every two-channel viewport.** In two-channel mode, delta
   view now replaces the averages of both bottom channels and the combined
   viewport with each one's measurement − target, and the pane titles say Delta.
@@ -15,25 +41,6 @@
   "no sweep detected" with three pair retries, and loud crosstalk can no longer
   pass as a valid measurement. A new **Swap L/R inputs** option in the Inputs
   panel fixes swapped inputs, and every sweep start logs the selected devices.
-
-## [0.6.0] - 2026-12-20
-
-A major interface overhaul that simplifies FastGraph into a calm, modern
-precision instrument with a unified measurement workspace.
-
-### Highlights
-
-- **Unified Measure workspace.** Measure and R&D are combined into one
-  workspace with a collapsible left **Measurements, Groups & Notes** sidebar
-  (`List` button). Keep sweeps in the live queue, click **Save to List** to
-  snapshot averages or variation bands into named groups, toggle any group or
-  measurement to overlay it directly on the main graph, and attach notes and
-  photos without leaving Measure.
-- **Redesigned top navigation and left-sidebar Curator.** Primary navigation
-  is now a clean **Measure | Curator** switcher on the left, with live
-  headphone/rig metadata, **Inputs**, **Bluetooth**, **Automation**, and
-  **Settings** on the right. Curator's layer and view inspector now sits on the
-  left to match Measure.
 - **Clean Light and Dark themes.** Replaced the eight legacy themes (Joel,
   Glow, FastGraph 95, Hackerman 95, Dither) with one cohesive, high-contrast
   **Light** and **Dark** design system. Saved settings from retired themes
@@ -45,9 +52,9 @@ precision instrument with a unified measurement workspace.
   >= 20 dB SNR).
 - **Safer saves and bug fixes.** Session saves confirm before overwriting the
   resolved canonical path; Compare references and checked sidebar curves
-  coexist cleanly and survive `Clear All`; fixed clipped Curator layer rows,
-  wide-screen toolbar alignment, blocked-signal toggle rendering, unescaped
-  `R&D` mnemonics, and missing-font startup warnings.
+  coexist cleanly; fixed clipped Curator layer rows, wide-screen toolbar
+  alignment, blocked-signal toggle rendering, unescaped `R&D` mnemonics, and
+  missing-font startup warnings.
 
 ## [0.5.0] - 2026-10-01
 

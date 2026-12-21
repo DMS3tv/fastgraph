@@ -23,6 +23,7 @@ _DEFAULTS: dict[str, Any] = {
     "measure_two_channel_bottom_mode": "combined",
     "measure_two_channel_swap_inputs": False,
     "measure_distortion_overlay": False,
+    "measure_preference_bounds": False,
     "measure_level_mode": "ref_1khz",
     "windows_advanced_audio_drivers": False,
     "queue_count": 5,

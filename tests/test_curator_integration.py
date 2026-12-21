@@ -42,10 +42,10 @@ def test_measure_controls_are_embedded_around_plots(make_main_window) -> None:
         window._plots.single._bot_frame,
         window._plots._footer_widget,
     ]
-    assert window.measure_tab.clear_btn.objectName() == "btn_danger"
+    assert not hasattr(window.measure_tab, "clear_btn")
+    assert window.measure_tab.bounds_toggle.parent() is window._plots._between_plots_widget
     assert window.measure_tab.level_meter.parent() is window._plots._between_plots_widget
     assert window.measure_tab.export_dir_input.parent() is window._plots._footer_widget
-    assert not window.measure_tab.clear_btn.isEnabled()
 
 
 def test_session_and_bluetooth_controls_precede_tabs(qapp, make_main_window) -> None:
@@ -206,8 +206,6 @@ def test_settings_tab_saves_immediately_and_disables_edits_while_busy(make_main_
     settings_widget._fs.setCurrentIndex(settings_widget._fs.findData(96000))
     assert window._settings.get("sample_rate") == 96000
 
-    settings_widget._confirm_clear.setChecked(False)
-    assert window._settings.get("confirm_clear_measurements") is False
     settings_widget._confirm_clear_metadata.setChecked(False)
     assert window._settings.get("confirm_clear_metadata") is False
 
@@ -283,10 +281,7 @@ def test_clear_confirmation_preference_and_tab_isolation(make_main_window) -> No
     assert window._settings.get("confirm_clear_measurements") is False
     assert window._curator_widget.graph_state.layers == [curator_marker]
     assert len(window._console_events.events()) >= event_count
-    assert not window.measure_tab.clear_btn.isEnabled()
-
-    window._settings_widget._confirm_clear.setChecked(True)
-    assert window._settings.get("confirm_clear_measurements") is True
+    assert not window.measure.has_kept_measurements()
 
 
 def test_send_average_offsets_display_and_preserves_editable_hrtf(

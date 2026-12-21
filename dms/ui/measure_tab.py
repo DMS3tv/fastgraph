@@ -343,16 +343,7 @@ class MeasureTab(QWidget):
         self.queue_primary_layout.addWidget(self.sweep_progress, 1, Qt.AlignmentFlag.AlignVCenter)
         self.queue_progress_widget.setVisible(False)
 
-    def _build_plot_controls(self) -> QWidget:
-        from dms.ui.measure_controller import _DISTORTION_MIN_SNR_DB
-
-        row_widget = QWidget()
-        row_widget.setObjectName("measure_interplot_controls")
-        row_widget.setProperty("layoutRole", "transparent")
-        row = QHBoxLayout(row_widget)
-        row.setContentsMargins(6, 4, 6, 4)
-        row.setSpacing(8)
-
+    def _add_level_meters(self, row: QHBoxLayout) -> None:
         input_label = QLabel("Input")
         input_label.setProperty("tone", "muted")
         row.addWidget(input_label)
@@ -373,6 +364,18 @@ class MeasureTab(QWidget):
         self.level_status_label_2.setProperty("tone", "muted")
         self.level_status_label_2.setVisible(self._window.measure.two_channel_enabled)
         row.addWidget(self.level_status_label_2)
+
+    def _build_plot_controls(self) -> QWidget:
+        from dms.ui.measure_controller import _DISTORTION_MIN_SNR_DB
+
+        row_widget = QWidget()
+        row_widget.setObjectName("measure_interplot_controls")
+        row_widget.setProperty("layoutRole", "transparent")
+        row = QHBoxLayout(row_widget)
+        row.setContentsMargins(6, 4, 6, 4)
+        row.setSpacing(8)
+
+        self._add_level_meters(row)
 
         self.bottom_layout_label = QLabel("Bottom")
         self.bottom_layout_label.setProperty("tone", "muted")
@@ -410,6 +413,12 @@ class MeasureTab(QWidget):
         )
         row.addWidget(self.distortion_toggle)
         self.distortion_toggle.setVisible(not self._window.measure.two_channel_enabled)
+
+        self.bounds_toggle = ToggleSwitch("Bounds")
+        self.bounds_toggle.setToolTip("Show preference bounds on the Measure graph.")
+        self.bounds_toggle.setChecked(bool(self._settings.get("measure_preference_bounds")))
+        self.bounds_toggle.stateChanged.connect(self._window.measure.on_preference_bounds_changed)
+        row.addWidget(self.bounds_toggle)
 
         self.hrtf_toggle = ToggleSwitch("HRTF")
         self.hrtf_toggle.setToolTip("Apply the selected HRTF to the measurements.")
@@ -451,11 +460,6 @@ class MeasureTab(QWidget):
         self.undo_btn = QPushButton("Undo")
         self.undo_btn.clicked.connect(self._window.measure.undo_last_measurement)
         row.addWidget(self.undo_btn)
-
-        self.clear_btn = QPushButton("Clear All")
-        self.clear_btn.setObjectName("btn_danger")
-        self.clear_btn.clicked.connect(self._window.measure.clear_all)
-        row.addWidget(self.clear_btn)
         return row_widget
 
     def _build_export_controls(self) -> QWidget:

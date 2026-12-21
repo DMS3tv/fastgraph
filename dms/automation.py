@@ -17,10 +17,10 @@ TRIGGERS = [
     "app_start",
     "measurement_kept",
     "queue_complete",
-    "rnd_measurement_kept",
     "export_complete",
     "app_error",
 ]
+LEGACY_TRIGGERS = ("rnd_measurement_kept",)
 
 ACTIONS = [
     "navigate",
@@ -38,11 +38,11 @@ ACTIONS = [
     "measure_pass",
     "measure_fail",
     "measure_cancel",
-    "rnd_start",
-    "rnd_save_session",
-    "rnd_load_session",
-    "rnd_export_selected",
-    "rnd_send_to_curator",
+    "measure_bounds",
+    "list_save_session",
+    "list_load_session",
+    "list_export_selected",
+    "list_send_to_curator",
     "curator_send_measure",
     "curator_command",
     "curator_export_png",
@@ -50,6 +50,13 @@ ACTIONS = [
     "export_variation",
     "export_log",
 ]
+LEGACY_ACTIONS = (
+    "rnd_start",
+    "rnd_save_session",
+    "rnd_load_session",
+    "rnd_export_selected",
+    "rnd_send_to_curator",
+)
 
 CONDITIONS = [
     "always",
@@ -60,9 +67,10 @@ CONDITIONS = [
     "variable_false",
     "app_state",
     "kept_count_at_least",
-    "rnd_count_at_least",
+    "list_count_at_least",
     "curator_layers_at_least",
 ]
+LEGACY_CONDITIONS = ("rnd_count_at_least",)
 
 
 @dataclass
@@ -85,7 +93,7 @@ class AutomationCondition:
         if not data:
             return cls()
         kind = str(data.get("kind") or "always")
-        if kind not in CONDITIONS:
+        if kind not in CONDITIONS and kind not in LEGACY_CONDITIONS:
             raise ValueError(f"Unsupported automation condition: {kind}")
         return cls(
             kind=kind,
@@ -117,7 +125,7 @@ class AutomationStep:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AutomationStep:
         action = str(data.get("action") or "navigate")
-        if action not in ACTIONS:
+        if action not in ACTIONS and action not in LEGACY_ACTIONS:
             raise ValueError(f"Unsupported automation action: {action}")
         return cls(
             action=action,
@@ -166,7 +174,7 @@ class AutomationDefinition:
         if version != SCHEMA_VERSION:
             raise ValueError(f"Unsupported automation schema version: {version}")
         trigger = str(data.get("trigger") or "manual")
-        if trigger not in TRIGGERS:
+        if trigger not in TRIGGERS and trigger not in LEGACY_TRIGGERS:
             raise ValueError(f"Unsupported automation trigger: {trigger}")
         return cls(
             schema_version=version,

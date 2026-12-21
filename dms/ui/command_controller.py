@@ -46,6 +46,7 @@ _CONSOLE_SETTING_SPECS = {
     "end_marker_confidence_min": ("float", 2.0, 30.0),
     "timing_drift_max_ms": ("float", 5.0, 250.0),
     "bluetooth_mode": ("bool",),
+    "preference_bounds": ("bool",),
     "queue_count": ("int", 1, 100),
     "output_level": ("float", -120.0, 0.0),
 }
@@ -65,6 +66,7 @@ _AUTOMATION_VARIABLE_PATTERN = re.compile(r"\{([^{}]+)\}")
 
 _CONSOLE_SETTING_KEYS = {
     "bluetooth_mode": "bluetooth_headphone_mode",
+    "preference_bounds": "measure_preference_bounds",
     "output_level": "queue_output_level_db",
 }
 
@@ -221,7 +223,7 @@ class CommandController(QObject):
             return self._window.measure.queue.state == value
         if condition.kind == "kept_count_at_least":
             return len(self._window.measure.kept_curves) >= int(value or 0)
-        if condition.kind == "rnd_count_at_least":
+        if condition.kind in {"list_count_at_least", "rnd_count_at_least"}:
             return len(self._window._rnd_widget.session.measurements) >= int(value or 0)
         if condition.kind == "curator_layers_at_least":
             return len(self._window._curator_widget.graph_state.layers) >= int(value or 0)
@@ -244,8 +246,11 @@ class CommandController(QObject):
             "measure_fail",
             "measure_cancel",
             "rnd_start",
+            "list_load_session",
             "rnd_load_session",
+            "list_export_selected",
             "rnd_export_selected",
+            "list_send_to_curator",
             "rnd_send_to_curator",
             "curator_send_measure",
             "curator_export_png",
@@ -304,16 +309,22 @@ class CommandController(QObject):
             self._run_measure_command(["fail"])
         elif action == "measure_cancel":
             self._run_measure_command(["cancel"])
+        elif action == "measure_bounds":
+            raw = (value or target or "").strip().lower()
+            if raw not in {"on", "off", "true", "false", "1", "0"}:
+                raise ValueError("measure_bounds expects on or off.")
+            enabled = raw in {"on", "true", "1"}
+            self._window.measure_tab.bounds_toggle.setChecked(enabled)
         elif action == "rnd_start":
             self._window.rnd.start_measurement()
-        elif action == "rnd_save_session":
+        elif action in {"list_save_session", "rnd_save_session"}:
             if not self._window.rnd.save_session():
-                raise RuntimeError("R&D session save canceled.")
-        elif action == "rnd_load_session":
+                raise RuntimeError("List session save canceled.")
+        elif action in {"list_load_session", "rnd_load_session"}:
             self._window.rnd.load_session()
-        elif action == "rnd_export_selected":
+        elif action in {"list_export_selected", "rnd_export_selected"}:
             self._window.rnd.export_selected()
-        elif action == "rnd_send_to_curator":
+        elif action in {"list_send_to_curator", "rnd_send_to_curator"}:
             self._window.rnd.send_rnd_to_curator()
         elif action == "curator_send_measure":
             self._window.rnd.send_to_curator()
@@ -448,7 +459,7 @@ class CommandController(QObject):
                 "  settings list | settings get <name> | settings set <name> <value>",
                 "  settings save [<name>|all]",
                 "  measure start [count] [level_db] | measure pass | measure fail | measure cancel",
-                "  measure session save|load <path> | measure target <path>|clear | measure eq [max_filters]",
+                "  measure session save|load <path> | measure target <path>|clear | measure bounds on|off | measure eq [max_filters]",
                 "  export average [path] | export variation [path] | export squiglink | export log [path]",
                 "  curator help  (Curator workspace commands)",
             )
@@ -581,6 +592,11 @@ class CommandController(QObject):
             self._window.measure_tab.queue_level_spin.blockSignals(True)
             self._window.measure_tab.queue_level_spin.setValue(float(value))
             self._window.measure_tab.queue_level_spin.blockSignals(False)
+        elif name == "preference_bounds":
+            self._window.measure_tab.bounds_toggle.blockSignals(True)
+            self._window.measure_tab.bounds_toggle.setChecked(bool(value))
+            self._window.measure_tab.bounds_toggle.blockSignals(False)
+            self._window.measure.sync_preference_bounds()
         if name in {"sample_rate", "buffer_size"}:
             self._window.devices.start_level_monitor()
         self._window.refresh_settings_view()
@@ -660,6 +676,11 @@ class CommandController(QObject):
                 raise ValueError("The target curve was not loaded.")
             self._command_reply(f"Target loaded: {args[1]}")
             return
+        if args[:1] == ["bounds"] and len(args) == 2:
+            enabled = self._console_on_off(args[1])
+            self._window.measure_tab.bounds_toggle.setChecked(enabled)
+            self._command_reply(f"Preference bounds {'on' if enabled else 'off'}.")
+            return
         if args[:1] == ["eq"] and len(args) <= 2:
             average = self._window.measure.bottom_curve_for_display_and_export()
             if self._window.measure_compare._measure_target is None:
@@ -677,7 +698,7 @@ class CommandController(QObject):
         raise ValueError(
             "Usage: measure start [count] [level_db]|pass|fail|cancel"
             " | measure session save|load <path> | measure target <path>|clear"
-            " | measure eq [max_filters]"
+            " | measure bounds on|off | measure eq [max_filters]"
         )
 
     def _run_export_command(self, args: list[str]) -> None:

@@ -5,11 +5,11 @@ from typing import Any
 SHORTCUT_ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("start_measurement", "Start Measurement", "Enter"),
     ("fail_review", "Fail / Redo Review", "F"),
+    ("toggle_list", "Toggle Measurements List", "L"),
     ("tab_measure", "Tab: Measure", "Shift+1"),
-    ("tab_rnd", "Tab: R&D", "Shift+2"),
-    ("tab_curator", "Tab: Curator", "Shift+3"),
-    ("tab_automation", "Tab: Automation", "Shift+4"),
-    ("tab_settings", "Tab: Settings", "Shift+5"),
+    ("tab_curator", "Tab: Curator", "Shift+2"),
+    ("tab_automation", "Tab: Automation", "Shift+3"),
+    ("tab_settings", "Tab: Settings", "Shift+4"),
 )
 
 DEFAULT_SHORTCUT_BINDINGS: dict[str, str] = {

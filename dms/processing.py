@@ -254,15 +254,16 @@ def deconvolve_sweep(
     fs: int,
     *,
     regularization: float = 1e-12,
+    f_low: float = F_LOW,
+    f_high: float = F_HIGH,
 ) -> SweepDeconvolution:
     """Deconvolve ``recording`` by ``sweep`` into a circular impulse response.
 
-    The transfer function is estimated exactly as the legacy frequency-response
-    path does — ``H = Y * conj(X) / (|X|^2 + eps)`` — so the windowed spectrum
-    of the resulting impulse response reproduces the historical curve on a
-    linear system. A time-reversed Farina inverse filter is deliberately *not*
-    used: its magnitude ramp diverges from this estimator by tens of dB at the
-    top of the band.
+    The transfer function uses ``H = Y * conj(X) / (|X|^2 + eps(f))`` with tiny
+    flat regularization inside ``[f_low, f_high]`` so the windowed spectrum
+    reproduces the historical curve on a linear system, and smooth Kirkeby
+    raised-cosine regularization outside the sweep band so sub-20 Hz room
+    rumble and ultrasonic noise cannot blow up the impulse response.
 
     The FFT length is twice the longest input so the second-harmonic packet,
     which sits ``duration * ln2 / ln(f_high / f_low)`` seconds before the linear
@@ -281,9 +282,37 @@ def deconvolve_sweep(
     SWEEP = np.fft.rfft(sweep64, n=nfft)
     REC = np.fft.rfft(rec64, n=nfft)
 
+    freqs = np.fft.rfftfreq(nfft, d=1.0 / float(fs))
     sweep_power = np.abs(SWEEP) ** 2
-    eps = max(float(np.max(sweep_power)) * float(regularization), 1e-18)
-    H_fr = REC * np.conj(SWEEP) / (sweep_power + eps)
+    in_band = (freqs >= float(f_low)) & (freqs <= float(f_high))
+    peak_power = (
+        float(np.max(sweep_power[in_band])) if np.any(in_band) else float(np.max(sweep_power))
+    )
+    eps_in = max(peak_power * float(regularization), 1e-18)
+    eps_out = max(peak_power * 1e-3, eps_in)
+
+    # Smooth raised-cosine Kirkeby transition outside a small guard around [f_low, f_high].
+    # Keeping the guard band flat preserves legacy accuracy right at the 20 Hz / 20 kHz edges.
+    flat_low = 0.75 * float(f_low)
+    flat_high = min(0.5 * float(fs), 1.025 * float(f_high))
+    flat_band = (freqs >= flat_low) & (freqs <= flat_high)
+    out_weight = np.ones_like(freqs, dtype=np.float64)
+    out_weight[flat_band] = 0.0
+    low_edge = max(0.0, 0.5 * float(f_low))
+    if flat_low > low_edge:
+        low_ramp = (freqs >= low_edge) & (freqs < flat_low)
+        if np.any(low_ramp):
+            t = (flat_low - freqs[low_ramp]) / (flat_low - low_edge)
+            out_weight[low_ramp] = 0.5 * (1.0 - np.cos(np.pi * t))
+    high_edge = min(0.5 * float(fs), 1.15 * float(f_high))
+    if high_edge > flat_high:
+        high_ramp = (freqs > flat_high) & (freqs <= high_edge)
+        if np.any(high_ramp):
+            t = (freqs[high_ramp] - flat_high) / (high_edge - flat_high)
+            out_weight[high_ramp] = 0.5 * (1.0 - np.cos(np.pi * t))
+
+    eps_arr = eps_in + (eps_out - eps_in) * out_weight
+    H_fr = REC * np.conj(SWEEP) / (sweep_power + eps_arr)
     ir = np.fft.irfft(H_fr, n=nfft)
 
     duration_s = sweep64.size / float(fs)

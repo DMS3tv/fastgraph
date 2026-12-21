@@ -19,6 +19,11 @@
     QFrame#measure_sidebar_rail { background-color: ${panel}; border: none; border-right: 1px solid ${border}; border-radius: 0px; }
     QWidget#measure_queue_bar { background-color: ${panel}; border-bottom: 1px solid ${border}; border-radius: 0px; }
     QWidget#measure_export_controls { background-color: ${panel}; border-top: 1px solid ${border}; border-radius: 0px; }
+    QWidget#polar_sidebar_container { background-color: ${panel}; border-right: 1px solid ${border}; }
+    QWidget#polar_sidebar_footer { background-color: ${panel}; border-top: 1px solid ${border}; }
+    QWidget#polar_section_divider { background-color: ${border}; }
+    QWidget#polar_capture_bar { background-color: ${panel}; border-bottom: 1px solid ${border}; border-radius: 0px; }
+    QWidget#polar_view_bar { background-color: ${panel}; border-bottom: 1px solid ${border}; border-radius: 0px; }
     QFrame#inputs_overlay { background-color: ${panel}; border: 1px solid ${border}; border-radius: 4px; }
     QSplitter::handle { background-color: ${border}; }
 

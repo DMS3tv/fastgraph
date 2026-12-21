@@ -22,7 +22,8 @@ def test_rnd_tab_and_settings_folder_control(tmp_path, make_main_window) -> None
     window = make_main_window()
 
     assert [window._tabs.tabText(i) for i in range(window._tabs.count())] == [
-        "Measure",
+        "Frequency Response",
+        "Polar",
         "Curator",
         "Automation",
         "Settings",

@@ -370,7 +370,10 @@ class CommandController(QObject):
             self._window.measure_tab.set_sidebar_visible(True)
             return
         labels = {
-            "measure": "Measure",
+            "measure": "Frequency Response",
+            "frequency response": "Frequency Response",
+            "fr": "Frequency Response",
+            "polar": "Polar",
             "curator": "Curator",
             "automation": "Automation",
             "console": "Automation",

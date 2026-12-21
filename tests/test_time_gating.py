@@ -11,10 +11,12 @@ from dms.processing import (
     compute_frequency_response,
     cutoff_hz_to_gate_ms,
     deconvolve_sweep,
+    frequency_response_from_ir,
     gate_from_geometry,
     gate_ms_to_cutoff_hz,
     generate_log_sweep,
     impulse_response_view_data,
+    window_impulse_response,
 )
 from dms.rnd.models import RnDGroup, RnDMeasurement
 
@@ -221,6 +223,29 @@ def test_per_group_gating_and_console_commands(make_main_window) -> None:
     window.commands.run_console_command("measure gate off")
     assert group.gate_enabled is False
     assert plot._gate_line is None
+
+
+def test_deconvolve_sweep_rejects_out_of_band_rumble_and_noise() -> None:
+    fs = 48000
+    sweep = generate_log_sweep(duration=1.0, fs=fs, f_low=20.0, f_high=20000.0)
+    t = np.arange(sweep.size) / fs
+    rumble = 0.005 * np.sin(2.0 * np.pi * 10.0 * t) + 0.003 * np.sin(2.0 * np.pi * 6.0 * t)
+    rng = np.random.default_rng(7)
+    recording = (0.03 * sweep + rumble + rng.normal(0.0, 0.0005, size=sweep.size)).astype(
+        np.float32
+    )
+    deconv = deconvolve_sweep(recording, sweep, fs)
+    rms = float(np.sqrt(np.mean(deconv.ir**2)))
+    peak = float(np.abs(deconv.ir[deconv.peak_index]))
+    assert deconv.peak_index == 0
+    assert peak / max(rms, 1e-12) > 25.0
+
+    gate = TimeGate(enabled=True, pre_ms=1.0, post_ms=5.8)
+    f_g, m_g = frequency_response_from_ir(
+        window_impulse_response(deconv, **gate.window_kwargs()), fs, bin_hz_max=0.5
+    )
+    f_u, m_u = frequency_response_from_ir(window_impulse_response(deconv), fs, bin_hz_max=0.5)
+    assert abs(float(np.interp(1000.0, f_g, m_g)) - float(np.interp(1000.0, f_u, m_u))) < 1.0
 
 
 def test_gate_from_geometry_math_validation_and_clamping() -> None:

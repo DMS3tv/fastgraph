@@ -33,7 +33,7 @@ def test_keyboard_shortcuts_dispatch_to_measurement_tabs(make_main_window) -> No
     window._handle_keyboard_shortcut("tab_settings")
 
     assert calls == ["measure"]
-    assert window._tabs.currentIndex() == 3
+    assert window._tabs.currentIndex() == 4
 
 
 def test_keyboard_shortcuts_ignore_text_editing_focus(make_main_window) -> None:
@@ -55,9 +55,10 @@ def test_shortcut_actions_match_current_tabs_and_toggle_list(make_main_window) -
     assert "tab_rnd" not in keys
     assert "toggle_list" in keys
     assert DEFAULT_SHORTCUT_BINDINGS["tab_measure"] == "Shift+1"
-    assert DEFAULT_SHORTCUT_BINDINGS["tab_curator"] == "Shift+2"
-    assert DEFAULT_SHORTCUT_BINDINGS["tab_automation"] == "Shift+3"
-    assert DEFAULT_SHORTCUT_BINDINGS["tab_settings"] == "Shift+4"
+    assert DEFAULT_SHORTCUT_BINDINGS["tab_polar"] == "Shift+2"
+    assert DEFAULT_SHORTCUT_BINDINGS["tab_curator"] == "Shift+3"
+    assert DEFAULT_SHORTCUT_BINDINGS["tab_automation"] == "Shift+4"
+    assert DEFAULT_SHORTCUT_BINDINGS["tab_settings"] == "Shift+5"
 
     window = make_main_window()
     window._shortcut_focus_is_editing = lambda: False

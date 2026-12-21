@@ -204,7 +204,12 @@ class MainWindow(QMainWindow):
         QApplication.instance().installEventFilter(self)
         self.measure.refresh_hrtf_options()
         self._build_metadata_overlay()
-        self._tabs.addTab(self.measure_tab, "Measure")
+        self._tabs.addTab(self.measure_tab, "Frequency Response")
+
+        from dms.ui.polar_tab import PolarTab
+
+        self.polar_tab = PolarTab(self, self._settings)
+        self._tabs.addTab(self.polar_tab, "Polar")
 
         self._rnd_widget = RnDWidget(
             parent=self,
@@ -553,9 +558,10 @@ class MainWindow(QMainWindow):
     def _shortcut_switch_tab(self, action: str) -> None:
         tab_map = {
             "tab_measure": 0,
-            "tab_curator": 1,
-            "tab_automation": 2,
-            "tab_settings": 3,
+            "tab_polar": 1,
+            "tab_curator": 2,
+            "tab_automation": 3,
+            "tab_settings": 4,
         }
         index = tab_map.get(action)
         if index is not None and 0 <= index < self._tabs.count():
@@ -577,7 +583,7 @@ class MainWindow(QMainWindow):
         sw_layout.setSpacing(2)
 
         self._nav_tab_buttons: list[QPushButton] = []
-        for idx, label in enumerate(("Measure", "Curator")):
+        for idx, label in enumerate(("Frequency Response", "Polar", "Curator")):
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setChecked(idx == 0)
@@ -620,7 +626,7 @@ class MainWindow(QMainWindow):
         row.addWidget(divider, 0, Qt.AlignmentFlag.AlignVCenter)
 
         # Secondary utility views (far right)
-        for idx, label in ((2, "Automation"), (3, "Settings")):
+        for idx, label in ((3, "Automation"), (4, "Settings")):
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setProperty("navUtility", True)
@@ -643,6 +649,9 @@ class MainWindow(QMainWindow):
         rnd = getattr(self, "_rnd_widget", None)
         if rnd is not None:
             rnd.apply_theme(theme, brand_mode=brand_mode)
+        polar = getattr(self, "polar_tab", None)
+        if polar is not None:
+            polar.apply_theme(theme, brand_mode=brand_mode)
         curator = getattr(self, "_curator_widget", None)
         if curator is not None:
             curator.apply_theme(theme, brand_mode=brand_mode)

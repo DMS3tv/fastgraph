@@ -54,10 +54,10 @@ class ChannelBalanceEngine(QObject):
         self._stop = threading.Event()
         self._ramp_done = threading.Event()
         self._frames: deque[np.ndarray] = deque(maxlen=96)
-        self._parameter_lock = threading.Lock()
-        self._waveform = "sine"
-        self._frequency = 500.0
-        self._level_db = -6.0
+        self._frames_lock = threading.Lock()
+        # Immutable (waveform, frequency, level_db) snapshot, replaced wholesale
+        # by set_parameters() and read lock-free by the realtime callback.
+        self._parameters: tuple[str, float, float] = ("sine", 500.0, -6.0)
         self._phase = 0.0
         self._sample_rate = 48000
         self._active_signature: tuple[str, float, float] | None = None
@@ -67,13 +67,11 @@ class ChannelBalanceEngine(QObject):
         selected = str(waveform).strip().lower()
         if selected not in {"sine", "square"}:
             selected = "sine"
-        with self._parameter_lock:
-            self._waveform = selected
-            self._frequency = max(
-                20.0,
-                min(frequency_limit(self._sample_rate), float(frequency)),
-            )
-            self._level_db = float(level_db)
+        self._parameters = (
+            selected,
+            max(20.0, min(frequency_limit(self._sample_rate), float(frequency))),
+            float(level_db),
+        )
 
     def stop(self) -> None:
         self._stop.set()
@@ -90,7 +88,7 @@ class ChannelBalanceEngine(QObject):
         self._stop.clear()
         self._ramp_done.clear()
         self._sample_rate = int(sample_rate)
-        self.set_parameters(self._waveform, self._frequency, self._level_db)
+        self.set_parameters(*self._parameters)
         try:
             with sd.Stream(
                 device=(int(input_device), int(output_device)),
@@ -120,18 +118,19 @@ class ChannelBalanceEngine(QObject):
             outdata[:, 0] = ramp
             outdata[:, 1] = ramp
             if indata.shape[1] >= 2:
-                self._frames.append(np.array(indata[:, :2], dtype=np.float32, copy=True))
+                self._append_frame(indata)
             self._previous_block_tail = 0.0
             self._ramp_done.set()
             raise sd.CallbackStop
 
-        with self._parameter_lock:
-            waveform = self._waveform
-            frequency = max(
-                20.0,
-                min(frequency_limit(self._sample_rate), self._frequency),
-            )
-            level_db = self._level_db
+        # Single lock-free read of the immutable parameter tuple: acquiring
+        # a Python lock in the realtime callback can stall the audio thread
+        # while the GUI thread holds it during a slider drag.
+        waveform, frequency, level_db = self._parameters
+        frequency = max(
+            20.0,
+            min(frequency_limit(self._sample_rate), frequency),
+        )
         phase_step = frequency / float(self._sample_rate)
         phases = self._phase + phase_step * np.arange(frames, dtype=float)
         if waveform == "square":
@@ -152,12 +151,23 @@ class ChannelBalanceEngine(QObject):
         outdata[:, 0] = signal
         outdata[:, 1] = signal
         if indata.shape[1] >= 2:
-            self._frames.append(np.array(indata[:, :2], dtype=np.float32, copy=True))
+            self._append_frame(indata)
+
+    def _append_frame(self, indata) -> None:
+        # Copy outside the lock; only the deque append itself is guarded, so
+        # the realtime callback never stalls on the copy while snapshot()
+        # holds the lock.
+        frame = np.array(indata[:, :2], dtype=np.float32, copy=True)
+        with self._frames_lock:
+            self._frames.append(frame)
 
     def snapshot(self, sample_count: int) -> tuple[np.ndarray, np.ndarray, float, float, float]:
         """Return recent L/R samples plus L, R, and signed L-minus-R RMS dB."""
 
-        chunks = list(self._frames)
+        # Copy under the lock only; concatenate/RMS run after releasing it so
+        # the audio callback is never stalled by GUI-side math.
+        with self._frames_lock:
+            chunks = list(self._frames)
         if not chunks:
             empty = np.array([], dtype=np.float32)
             return empty, empty, -120.0, -120.0, 0.0

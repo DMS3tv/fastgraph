@@ -211,6 +211,11 @@ class MainWindow(QMainWindow):
         self.polar_tab = PolarTab(self, self._settings)
         self._tabs.addTab(self.polar_tab, "Polar")
 
+        from dms.ui.rta_tab import RtaTab
+
+        self.rta_tab = RtaTab(self, self._settings)
+        self._tabs.addTab(self.rta_tab, "RTA")
+
         self._rnd_widget = RnDWidget(
             parent=self,
             notes_expanded=bool(self._settings.get("rnd_notes_expanded")),
@@ -302,12 +307,31 @@ class MainWindow(QMainWindow):
         self._present_window = window
         return window
 
+    def open_decay_dialog(self):
+        """Open or raise the non-modal Room & Decay Analysis dialog (RT60 & Waterfall/CSD)."""
+        from dms.ui.decay_dialog import DecayAnalysisDialog
+
+        dlg = getattr(self, "_decay_dialog", None)
+        if dlg is None:
+            dlg = DecayAnalysisDialog(self, parent=self)
+            self._decay_dialog = dlg
+        else:
+            dlg.refresh_sources()
+        dlg.apply_theme(self._theme_controller.theme)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        return dlg
+
     def _on_tab_changed(self, index: int) -> None:
         self._sync_nav_buttons(index)
         self._close_inputs_overlay()
         self._close_metadata_overlay()
         if self._tabs.currentWidget() is not self.measure_tab:
             self.measure.stop_channel_balance()
+        rta_tab = getattr(self, "rta_tab", None)
+        if rta_tab is not None and self._tabs.currentWidget() is rta_tab:
+            rta_tab.refresh_device_channels()
         if self._tabs.currentWidget() is self._settings_scroll:
             self._settings_widget.refresh_from_settings()
 
@@ -474,6 +498,9 @@ class MainWindow(QMainWindow):
     def _on_settings_tab_changed(self, key: str, _value: object) -> None:
         if key in {"sample_rate", "buffer_size", "latency"}:
             self.measure.stop_channel_balance()
+            rta_tab = getattr(self, "rta_tab", None)
+            if rta_tab is not None:
+                rta_tab.stop_all()
             self._plots.two.set_frequency_limit(
                 frequency_limit(int(self._settings.get("sample_rate")))
             )
@@ -559,9 +586,10 @@ class MainWindow(QMainWindow):
         tab_map = {
             "tab_measure": 0,
             "tab_polar": 1,
-            "tab_curator": 2,
-            "tab_automation": 3,
-            "tab_settings": 4,
+            "tab_rta": 2,
+            "tab_curator": 3,
+            "tab_automation": 4,
+            "tab_settings": 5,
         }
         index = tab_map.get(action)
         if index is not None and 0 <= index < self._tabs.count():
@@ -583,7 +611,7 @@ class MainWindow(QMainWindow):
         sw_layout.setSpacing(2)
 
         self._nav_tab_buttons: list[QPushButton] = []
-        for idx, label in enumerate(("Frequency Response", "Polar", "Curator")):
+        for idx, label in enumerate(("Frequency Response", "Polar", "RTA", "Curator")):
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setChecked(idx == 0)
@@ -626,7 +654,7 @@ class MainWindow(QMainWindow):
         row.addWidget(divider, 0, Qt.AlignmentFlag.AlignVCenter)
 
         # Secondary utility views (far right)
-        for idx, label in ((3, "Automation"), (4, "Settings")):
+        for idx, label in ((4, "Automation"), (5, "Settings")):
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setProperty("navUtility", True)
@@ -652,6 +680,12 @@ class MainWindow(QMainWindow):
         polar = getattr(self, "polar_tab", None)
         if polar is not None:
             polar.apply_theme(theme, brand_mode=brand_mode)
+        rta = getattr(self, "rta_tab", None)
+        if rta is not None:
+            rta.apply_theme(theme, brand_mode=brand_mode)
+        decay_dlg = getattr(self, "_decay_dialog", None)
+        if decay_dlg is not None:
+            decay_dlg.apply_theme(theme)
         curator = getattr(self, "_curator_widget", None)
         if curator is not None:
             curator.apply_theme(theme, brand_mode=brand_mode)
@@ -914,6 +948,15 @@ class MainWindow(QMainWindow):
 
         with contextlib.suppress(Exception):
             self.measure.stop_channel_balance()
+
+        with contextlib.suppress(Exception):
+            if hasattr(self, "rta_tab"):
+                self.rta_tab.shutdown()
+
+        with contextlib.suppress(Exception):
+            decay_dlg = getattr(self, "_decay_dialog", None)
+            if decay_dlg is not None:
+                decay_dlg.close()
 
         with contextlib.suppress(Exception):
             self.update_check.shutdown()

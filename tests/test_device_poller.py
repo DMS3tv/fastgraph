@@ -4,6 +4,7 @@ import time
 
 import pytest
 from helpers import pump_until
+from PyQt6.QtCore import QMetaObject, Qt, QThread
 
 from dms import audio_engine
 
@@ -179,3 +180,55 @@ def test_poller_survives_an_enumeration_failure(qapp, monkeypatch) -> None:
     finally:
         poller.stop()
     assert poller.is_running() is False
+
+
+def test_stop_stops_worker_timer_and_joins_thread(qapp, poller_devices) -> None:
+    """Bug #11b: stop() must stop the worker's QTimer, not just flag it."""
+    poller = audio_engine.DevicePoller(interval_ms=10)
+    poller.start()
+    assert pump_until(qapp, lambda: poller_devices.polls >= 2)
+    polls_before = poller_devices.polls
+
+    poller.stop()
+    assert poller._orphaned_threads == []
+    assert poller._thread is None
+    assert poller._worker is None
+
+    # Timer stopped: no further enumerations after the thread joined.
+    _pump_for(qapp, 0.15)
+    assert poller_devices.polls == polls_before
+
+
+def test_queued_stop_timer_stops_timer_on_worker_thread(qapp, monkeypatch) -> None:
+    """A queued stop_timer() invocation (as DevicePoller.stop() sends) must
+    actually run on the worker thread and stop its QTimer."""
+    monkeypatch.setattr(audio_engine, "get_output_devices", lambda: [])
+    monkeypatch.setattr(audio_engine, "get_input_devices", lambda: [])
+    worker = audio_engine._DevicePollWorker(interval_ms=10)
+    thread = QThread()
+    worker.moveToThread(thread)
+    thread.started.connect(worker.begin)
+    thread.start()
+    try:
+        assert pump_until(
+            qapp, lambda: worker._timer is not None and worker._timer.isActive()
+        )
+        QMetaObject.invokeMethod(
+            worker, "stop_timer", Qt.ConnectionType.QueuedConnection
+        )
+        assert pump_until(
+            qapp, lambda: worker._timer is not None and not worker._timer.isActive()
+        )
+        assert worker._stopped is True
+    finally:
+        thread.quit()
+        assert thread.wait(5000)
+
+
+def test_worker_stop_timer_slot_stops_timer(qapp) -> None:
+    worker = audio_engine._DevicePollWorker(interval_ms=10)
+    worker.begin()
+    assert worker._timer is not None and worker._timer.isActive()
+    worker.stop_timer()
+    assert not worker._timer.isActive()
+    assert worker._stopped is True

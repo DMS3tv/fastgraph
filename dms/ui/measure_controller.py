@@ -1740,7 +1740,9 @@ class MeasureController(QObject):
             return (freqs, mag_db), None
         deconv: SweepDeconvolution | None = None
         try:
-            deconv = deconvolve_sweep(recording, sweep, fs)
+            deconv = deconvolve_sweep(
+                recording, sweep, fs, f_low=_MEASUREMENT_F_MIN, f_high=_MEASUREMENT_F_MAX
+            )
             self.last_deconvolution = deconv
             self._last_spl_offset_db = self.spl_offset_db()
         except Exception as exc:

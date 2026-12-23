@@ -56,8 +56,9 @@ def test_compare_menu_sits_after_the_level_combo(make_main_window) -> None:
     ]
 
     gate_index = widgets.index(window.measure_tab.gate_menu_btn)
-    assert widgets[gate_index + 1] is window.measure_tab.compare_menu_btn
-    assert widgets[gate_index + 2] is window.measure_tab.undo_btn
+    assert widgets[gate_index + 1] is window.measure_tab.decay_btn
+    assert widgets[gate_index + 2] is window.measure_tab.compare_menu_btn
+    assert widgets[gate_index + 3] is window.measure_tab.undo_btn
     assert window.measure_tab.compare_menu_btn.property("menuButton") is True
     assert [
         action.text()

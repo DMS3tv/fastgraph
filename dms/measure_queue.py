@@ -186,7 +186,9 @@ class MeasurementQueue:
 
         if second_stage:
             self.stage = 2
-            effects = (Effect.START_SWEEP,)
+            # B7 invariant: every sweep start stops the balance tone first,
+            # including the second channel of a two-channel pair.
+            effects = (Effect.STOP_BALANCE, Effect.START_SWEEP)
         else:
             self.attempts += 1
             if self.two_channel:

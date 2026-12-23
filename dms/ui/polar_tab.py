@@ -690,10 +690,14 @@ class PolarTab(QWidget):
 
     def cancel_sweep(self) -> None:
         if self._sweeping:
-            self.sweep_runner.stop()
-            self._sweeping = False
-            self._window.show_status("Polar sweep canceled.")
-            self._refresh_status_and_preview()
+            if self.sweep_runner.abort():
+                self._sweeping = False
+                self._window.show_status("Polar sweep canceled.")
+                self._refresh_status_and_preview()
+            else:
+                # abort() timed out waiting for the sweep thread; keep
+                # _sweeping set so a new sweep cannot start over it.
+                self._window.show_status("Polar sweep is still stopping.")
 
     def _on_sweep_error(self, message: str) -> None:
         self._sweeping = False
@@ -703,7 +707,7 @@ class PolarTab(QWidget):
     def receive_sweep(self, recording: np.ndarray, sweep: np.ndarray, fs: int) -> None:
         """Process a captured sweep (also used directly in unit tests)."""
         self._sweeping = False
-        deconv = deconvolve_sweep(recording, sweep, fs)
+        deconv = deconvolve_sweep(recording, sweep, fs, f_low=_SWEEP_F_MIN, f_high=_SWEEP_F_MAX)
         self._pending_deconv = deconv
         self._pending_angle = self._active_angle
         if self.session.config.auto_keep:

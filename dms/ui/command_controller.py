@@ -374,6 +374,7 @@ class CommandController(QObject):
             "frequency response": "Frequency Response",
             "fr": "Frequency Response",
             "polar": "Polar",
+            "rta": "RTA",
             "curator": "Curator",
             "automation": "Automation",
             "console": "Automation",
@@ -544,7 +545,10 @@ class CommandController(QObject):
                         _CONSOLE_SETTING_KEYS.get(requested, requested)
                     )
             if not saved:
-                self._command_reply("No matching session overrides to save.")
+                if self._settings.save_error:
+                    self._command_reply(f"Failed to save settings: {self._settings.save_error}")
+                else:
+                    self._command_reply("No matching session overrides to save.")
             else:
                 if "queue_output_level_db" in saved:
                     self._settings.set("queue_output_level_persist", True)
@@ -604,7 +608,7 @@ class CommandController(QObject):
             self._window.devices.start_level_monitor()
         self._window.refresh_settings_view()
 
-    def _run_measure_command(self, args: list[str]) -> None:  # noqa: C901 - flat dispatch, one branch per command
+    def _run_measure_command(self, args: list[str]) -> None:  # noqa: C901, PLR0915 - flat dispatch, one branch per command
         if args and args[0] == "start" and len(args) <= 3:
             if self._window.measure.queue.state != QueueState.IDLE:
                 raise ValueError("A measurement can only be started while idle.")
@@ -703,6 +707,10 @@ class CommandController(QObject):
             )
         if args[:1] == ["ir"] and len(args) == 2:
             self._run_measure_ir_command(args[1])
+            return
+        if args[:1] == ["decay"] and len(args) == 1:
+            self._window.open_decay_dialog()
+            self._command_reply("Opened Room & Decay Analysis (RT60 & Waterfall/CSD).")
             return
         if args[:1] == ["eq"] and len(args) <= 2:
             average = self._window.measure.bottom_curve_for_display_and_export()

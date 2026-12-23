@@ -77,6 +77,7 @@ def test_automation_tab_splitter_and_library(make_main_window, tmp_path: Path) -
     assert [window._tabs.tabText(i) for i in range(window._tabs.count())] == [
         "Frequency Response",
         "Polar",
+        "RTA",
         "Curator",
         "Automation",
         "Settings",

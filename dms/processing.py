@@ -81,7 +81,7 @@ def compute_frequency_response(
 
     Returns (freqs_hz, magnitude_db) — full resolution.
     """
-    deconv = deconvolve_sweep(recording, sweep, fs)
+    deconv = deconvolve_sweep(recording, sweep, fs, f_low=f_low, f_high=f_high)
     ir_window = window_impulse_response(deconv, f_low=f_low, f_high=f_high, **window_kwargs)
     return frequency_response_from_ir(ir_window, fs, f_low=f_low, f_high=f_high)
 
@@ -316,7 +316,7 @@ def deconvolve_sweep(
     ir = np.fft.irfft(H_fr, n=nfft)
 
     duration_s = sweep64.size / float(fs)
-    peak_index = _find_linear_peak(ir, fs, duration_s)
+    peak_index = _find_linear_peak(ir, fs, duration_s, f_low=f_low, f_high=f_high)
 
     return SweepDeconvolution(
         ir=ir,
@@ -329,15 +329,21 @@ def deconvolve_sweep(
     )
 
 
-def _default_second_harmonic_delay(duration_s: float) -> float:
-    """Δt₂ for the default 20 Hz – 20 kHz sweep band."""
-    return harmonic_time_offsets((2,), duration_s=duration_s, f_low=F_LOW, f_high=F_HIGH)[2]
-
-
-def _find_linear_peak(ir: np.ndarray, fs: int, duration_s: float) -> int:
+def _find_linear_peak(
+    ir: np.ndarray,
+    fs: int,
+    duration_s: float,
+    *,
+    f_low: float = F_LOW,
+    f_high: float = F_HIGH,
+) -> int:
     """Circular index of the largest sample in the guard band around zero."""
     nfft = ir.size
-    delta_t2 = _default_second_harmonic_delay(duration_s)
+    # Harmonic guard geometry depends on the actual sweep band: for a narrow
+    # band Δt₂ is larger, so the 20 Hz–20 kHz default would over-constrain it.
+    delta_t2 = harmonic_time_offsets(
+        (2,), duration_s=duration_s, f_low=f_low, f_high=f_high
+    )[2]
     guard_post = int(round(PEAK_SEARCH_POST_MS * 1e-3 * fs))
     if delta_t2 > 0.0:
         guard_post = min(guard_post, int(round(0.4 * delta_t2 * fs)))

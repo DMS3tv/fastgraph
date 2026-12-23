@@ -353,3 +353,61 @@ def test_quarantine_moves_the_photo_sidecar_with_the_manifest(tmp_path: Path) ->
     assert not sidecar.exists()
     assert list(manager.quarantine_root.glob(f"*/{sidecar.name}/*.jpg"))
     manager.shutdown_clean()
+
+
+def test_failed_snapshot_save_keeps_previous_photos(monkeypatch, tmp_path: Path) -> None:
+    """Bug #2: stale photos must not be unlinked before the manifest swap."""
+    store = RnDPhotoStore()
+    first = _rnd_session("First")
+    image = QImage(64, 64, QImage.Format.Format_RGB32)
+    first.measurements[0].photos.append(store.add_image(image, display_name="Pads"))
+    path = tmp_path / "session.fastgraph-rnd.json"
+    snapshot, sources = persistence.session_snapshot(first, store)
+    persistence.save_rnd_snapshot(snapshot, sources, path, cleanup_stale_photos=True)
+    photo_path = attachment_directory(path) / first.measurements[0].photos[0].file_name
+    assert photo_path.is_file()
+
+    # A new snapshot with no photos, whose manifest write fails.
+    second_snapshot, second_sources = persistence.session_snapshot(_rnd_session("Second"), store)
+    real_write = persistence.atomic_write_text
+
+    def fail_write(*args, **kwargs):
+        raise OSError("simulated disk full")
+
+    monkeypatch.setattr(persistence, "atomic_write_text", fail_write)
+    with pytest.raises(OSError, match="simulated disk full"):
+        persistence.save_rnd_snapshot(
+            second_snapshot, second_sources, path, cleanup_stale_photos=True
+        )
+
+    assert photo_path.is_file(), "failed save deleted a photo the old manifest still references"
+    loaded, _missing = load_rnd_session(path)
+    assert loaded.measurements[0].name == "First"
+
+    # A successful save with the same snapshot does remove the stale photo.
+    monkeypatch.setattr(persistence, "atomic_write_text", real_write)
+    persistence.save_rnd_snapshot(
+        second_snapshot, second_sources, path, cleanup_stale_photos=True
+    )
+    assert not photo_path.exists()
+
+
+def test_snapshot_save_refreshes_replaced_photo_under_same_filename(tmp_path: Path) -> None:
+    """A destination that already exists must be refreshed, not skipped."""
+    store = RnDPhotoStore()
+    session = _rnd_session("Refresh")
+    image = QImage(64, 64, QImage.Format.Format_RGB32)
+    session.measurements[0].photos.append(store.add_image(image, display_name="Pads"))
+    path = tmp_path / "session.fastgraph-rnd.json"
+    snapshot, sources = persistence.session_snapshot(session, store)
+    persistence.save_rnd_snapshot(snapshot, sources, path, cleanup_stale_photos=True)
+    photo_path = attachment_directory(path) / session.measurements[0].photos[0].file_name
+    assert photo_path.is_file()
+    first_bytes = photo_path.read_bytes()
+
+    # Replace the source bytes under the same filename and save again.
+    source = Path(next(iter(sources.values())))
+    source.write_bytes(b"replaced-photo-bytes")
+    persistence.save_rnd_snapshot(snapshot, sources, path, cleanup_stale_photos=True)
+    assert photo_path.read_bytes() == b"replaced-photo-bytes"
+    assert photo_path.read_bytes() != first_bytes

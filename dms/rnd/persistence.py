@@ -117,20 +117,27 @@ def save_rnd_snapshot(
         if source is None or not Path(source).is_file():
             continue
         destination = destination_dir / file_name
-        if destination.is_file():
-            continue
+        # Always (re)copy: a destination may exist from an earlier save but
+        # hold stale bytes if the source photo was replaced under the same
+        # filename. _atomic_copy replaces it atomically.
         _atomic_copy(Path(source), destination)
 
-    if cleanup_stale_photos and destination_dir.exists():
-        for child in destination_dir.iterdir():
-            if child.is_file() and child.name not in expected and _MANAGED_JPEG.match(child.name):
-                child.unlink()
-
+    # The manifest swap must succeed before any stale photo is deleted: if
+    # atomic_write_text raises (disk full, validation failure), the old
+    # manifest on disk still references the old photos, so they must survive.
     atomic_write_text(
         path,
         json.dumps(dict(snapshot), indent=2),
         validate=lambda text: RnDSession.from_dict(json.loads(text)),
     )
+
+    if cleanup_stale_photos and destination_dir.exists():
+        for child in destination_dir.iterdir():
+            if child.is_file() and child.name not in expected and _MANAGED_JPEG.match(child.name):
+                # The manifest has already been swapped in; a failed unlink
+                # must not make this save look failed.
+                with contextlib.suppress(OSError):
+                    child.unlink()
 
 
 def load_rnd_session(

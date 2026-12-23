@@ -112,7 +112,7 @@ TRANSITION_ROWS = [
         lambda: running(two_channel=True, attempts=1, stage=1, pending_pair_first_raw=CURVE),
         lambda q: q.begin_sweep(second_stage=True),
         QueueState.SWEEPING,
-        (Effect.START_SWEEP,),
+        (Effect.STOP_BALANCE, Effect.START_SWEEP),
         lambda q: q.stage == 2 and q.attempts == 1 and q.pending_pair_first_raw is CURVE,
         id="row06-second-stage-keeps-attempts-and-first-channel",
     ),

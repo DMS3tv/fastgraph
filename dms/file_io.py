@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import tempfile
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -70,19 +71,29 @@ def atomic_write_text(
 ) -> None:
     """Write ``text`` to ``path`` atomically, creating parent directories.
 
-    The content lands in ``<path>.tmp-<pid>`` first. If anything raises before
-    the final ``os.replace`` the original file is left completely untouched and
-    the temporary file is removed. ``validate`` receives the text read back
-    from the temporary file; raising from it cancels the swap.
+    The content lands in a unique sibling temporary file first (``mkstemp``,
+    so concurrent threads in the same process never share a temp path). If
+    anything raises before the final ``os.replace`` the original file is left
+    completely untouched and the temporary file is removed. ``validate``
+    receives the text read back from the temporary file; raising from it
+    cancels the swap.
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = target.with_name(f"{target.name}.tmp-{os.getpid()}")
+    fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.tmp-")
+    temp_path = Path(temp_name)
     try:
-        with open(temp_path, "w", encoding=encoding, newline="\n") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
+        try:
+            with os.fdopen(fd, "w", encoding=encoding, newline="\n") as handle:
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except BaseException:
+            # fdopen may have failed before taking ownership of fd; close it
+            # defensively (a no-op if the with-block already closed it).
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            raise
         if validate is not None:
             validate(temp_path.read_text(encoding=encoding))
         _apply_mode(temp_path, mode)

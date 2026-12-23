@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import numpy as np
 
+from dms.file_io import atomic_write_text, load_json_with_backup
 from dms.polar.models import (
     PolarAngleData,
     PolarGeometry,
@@ -16,30 +18,52 @@ from dms.polar.models import (
 from dms.polar.processing import POLAR_FREQ_GRID, angle_average_curve
 from dms.processing import TimeGate
 
+logger = logging.getLogger(__name__)
+
+
+def _encode_values(values: np.ndarray) -> list[float | None]:
+    """Serialize a float array, mapping non-finite values to JSON null.
+
+    ``NaN``/``inf`` bins are unmeasured, not 0 dB; null round-trips back to
+    ``np.nan`` on load instead of becoming a fabricated measurement.
+    """
+    return [
+        float(v) if np.isfinite(v) else None for v in np.asarray(values, dtype=float)
+    ]
+
+
+def _decode_values(values: object) -> np.ndarray:
+    """Restore a serialized float array, mapping null back to ``np.nan``."""
+    return np.asarray(
+        [np.nan if v is None else float(v) for v in values], dtype=np.float64  # type: ignore[union-attr]
+    )
+
 
 def save_polar_session(session: PolarSession, path: Path | str) -> None:
     """Serialize a polar session (config, geometry, gate, and angle curves) to JSON."""
     target = Path(path)
     angles_payload: dict[str, dict[str, object]] = {}
     for angle, data in sorted(session.angles.items()):
-        curves_payload: list[dict[str, list[float]]] = []
-        if data.raw_curves:
-            for freqs, mag in data.raw_curves:
+        curves_payload: list[dict[str, list[float | None]]] = []
+        for freqs, mag in data.raw_curves:
+            curves_payload.append(
+                {"freqs": _encode_values(freqs), "mag_db": _encode_values(mag)}
+            )
+        # Persist each deconvolution as its own gated curve, not a single
+        # pre-averaged snapshot: collapsing them discarded the sweep count
+        # and any chance of re-averaging the individual sweeps after reload.
+        for deconv in data.deconvolutions:
+            single = PolarAngleData(angle_deg=int(angle), deconvolutions=[deconv])
+            curve = angle_average_curve(single, session.gate, 0, POLAR_FREQ_GRID)
+            if curve is not None:
                 curves_payload.append(
-                    {
-                        "freqs": np.asarray(freqs, dtype=float).tolist(),
-                        "mag_db": np.asarray(mag, dtype=float).tolist(),
-                    }
+                    {"freqs": _encode_values(curve[0]), "mag_db": _encode_values(curve[1])}
                 )
-        elif data.deconvolutions:
-            # Save the currently gated curve snapshot as fallback when reloading without raw IRs.
-            avg = angle_average_curve(data, session.gate, 0, POLAR_FREQ_GRID)
-            if avg is not None:
-                curves_payload.append(
-                    {
-                        "freqs": avg[0].tolist(),
-                        "mag_db": np.nan_to_num(avg[1], nan=0.0).tolist(),
-                    }
+            else:
+                logger.warning(
+                    "Skipping a deconvolution that produced no curve at angle %s; "
+                    "it will not be persisted.",
+                    int(angle),
                 )
         angles_payload[str(int(angle))] = {
             "angle_deg": int(angle),
@@ -73,13 +97,24 @@ def save_polar_session(session: PolarSession, path: Path | str) -> None:
         "smoothing_fraction": int(session.smoothing_fraction),
         "angles": angles_payload,
     }
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    atomic_write_text(target, json.dumps(payload, indent=2), validate=json.loads)
 
 
 def load_polar_session(path: Path | str) -> PolarSession:
-    """Load a polar session JSON file."""
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    """Load a polar session JSON file.
+
+    A damaged file is moved aside by ``load_json_with_backup`` (preserving it
+    for manual recovery) and reported as a ``ValueError`` naming the backup,
+    instead of surfacing a raw ``JSONDecodeError``.
+    """
+    source = Path(path)
+    if not source.exists():
+        raise FileNotFoundError(f"{source.name} does not exist.")
+    raw, error = load_json_with_backup(source)
+    if error is not None:
+        raise ValueError(error)
+    if raw is None:  # pragma: no cover - guarded by the exists() check above
+        raise FileNotFoundError(f"{source.name} does not exist.")
     cfg = raw.get("config", {})
     geo = raw.get("geometry", {})
     gate = raw.get("gate", {})
@@ -118,10 +153,7 @@ def load_polar_session(path: Path | str) -> PolarSession:
     for key, entry in raw.get("angles", {}).items():
         angle = int(entry.get("angle_deg", key))
         raw_curves = [
-            (
-                np.asarray(c["freqs"], dtype=np.float64),
-                np.asarray(c["mag_db"], dtype=np.float64),
-            )
+            (_decode_values(c["freqs"]), _decode_values(c["mag_db"]))
             for c in entry.get("raw_curves", [])
             if c.get("freqs") and c.get("mag_db")
         ]

@@ -8,9 +8,10 @@ SHORTCUT_ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("toggle_list", "Toggle Measurements List", "L"),
     ("tab_measure", "Tab: Frequency Response", "Shift+1"),
     ("tab_polar", "Tab: Polar", "Shift+2"),
-    ("tab_curator", "Tab: Curator", "Shift+3"),
-    ("tab_automation", "Tab: Automation", "Shift+4"),
-    ("tab_settings", "Tab: Settings", "Shift+5"),
+    ("tab_rta", "Tab: RTA", "Shift+3"),
+    ("tab_curator", "Tab: Curator", "Shift+4"),
+    ("tab_automation", "Tab: Automation", "Shift+5"),
+    ("tab_settings", "Tab: Settings", "Shift+6"),
 )
 
 DEFAULT_SHORTCUT_BINDINGS: dict[str, str] = {

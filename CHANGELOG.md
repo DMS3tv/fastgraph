@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- **Bug fixes.** Fixed a crash canceling a Polar sweep, data loss on failed
+  R&D/polar/settings saves, `NaN` bins collapsing to `0 dB` and sweeps being
+  dropped on polar save/load, cross-thread races in the Channel Balance scope
+  and `atomic_write_text`, custom sweep bands being ignored during
+  deconvolution, and second-stage sweeps not stopping the balance tone. A
+  failed session-settings save now reports its error instead of looking like
+  a no-op, and replaced R&D photos are refreshed on save.
+
+- **Room & Decay Analysis (RT60 & Waterfall / CSD).** Added **Decay…** in the
+  Measure toolbar (`measure decay` console command) opening a non-modal analysis
+  workspace for any measured sweep or loaded IR `.wav` file:
+  - **Waterfall / CSD**: 3D perspective cumulative spectral decay ridge plot
+    with hidden-line occlusion, presets (`Room Bass 20–300 Hz`, `Full Range`,
+    `Driver / Headphone`), adjustable time range/window/slices/dB range/smoothing/depth,
+    **2D Spectrogram** heatmap toggle, and 2× PNG export.
+  - **RT60**: ISO 3382-1 reverberation time (`Topt`, `T30`, `T20`, `EDT`) in
+    1/3-octave and 1/1-octave bands with noise-floor-truncated Schroeder
+    integration, midband/broadband summary metrics, **Schroeder EDC** decay
+    curves tab, and CSV export.
+- **Noise Generator & Single-/Multi-Channel RTA Averaging.** Added a dedicated
+  **RTA** workspace (`Shift+3`) with all 8 REW-compatible RTA modes (`Spectrum`,
+  `RTA 1/1`, `1/2`, `1/3`, `1/6`, `1/12`, `1/24`, `1/48` octave), `Forever
+  (MMM)` / `Exponential` / `Linear (N)` / `None` power averaging, selectable FFT
+  length (`4,096`–`65,536`), window, overlap, Peak Hold, Line/Bars display,
+  optional SPL calibration, Single/Stereo/Multi-Channel (up to 8 channels) live
+  spatial RMS averaging, an independent continuous noise generator (`Pink
+  Noise`, `Pink PN (Periodic)`, `White Noise`, `Band-Limited Pink` with level,
+  band limits, and output routing), **Save to List** integration, and REW TXT
+  export.
+- **Free-Field Polar workspace & Polar Globe export.** Added guided multi-angle
+  speaker directivity measurement (`Shift+2`) with Polar Globe / Directivity
+  Sonogram visualization and Kirkeby deconvolution regularization.
 - **Non-destructive Time Gating.** Added per-measurement and per-group real-time
   impulse-response gating via the new **Gate ▾** popover (with linked `ms` / `Hz`
   cutoff controls, a selection-scoped vertical cutoff marker on the Measure

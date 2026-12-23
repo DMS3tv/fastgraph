@@ -250,3 +250,38 @@ def test_deconvolution_handles_recording_shorter_than_sweep() -> None:
 def test_empty_input_is_rejected() -> None:
     with pytest.raises(ValueError):
         deconvolve_sweep(np.zeros(0), _sweep(), FS)
+
+
+def test_custom_band_uses_band_specific_peak_guard() -> None:
+    """Bug #8: _find_linear_peak must use the sweep band, not 20 Hz–20 kHz."""
+    from dms.processing import _find_linear_peak
+
+    fs = 48000
+    ir = np.zeros(48000, dtype=float)
+    ir[0] = 1.0
+    ir[int(0.045 * fs)] = 2.0  # 45 ms peak: inside a 100–1000 Hz guard, outside default
+    assert _find_linear_peak(ir, fs, duration_s=1.0) == 0
+    assert _find_linear_peak(ir, fs, duration_s=1.0, f_low=100.0, f_high=1000.0) == int(0.045 * fs)
+
+
+def test_compute_frequency_response_honors_custom_band(monkeypatch) -> None:
+    """Bug #8: compute_frequency_response forwards f_low/f_high to deconvolution."""
+    import dms.processing as processing_module
+
+    real_deconvolve = processing_module.deconvolve_sweep
+    seen: dict[str, float] = {}
+
+    def spy(recording, sweep, fs, **kwargs):
+        seen.update(kwargs)
+        return real_deconvolve(recording, sweep, fs, **kwargs)
+
+    monkeypatch.setattr(processing_module, "deconvolve_sweep", spy)
+    fs = 48000
+    sweep = generate_log_sweep(duration=1.0, fs=fs, f_low=100.0, f_high=1000.0)
+    freqs, mag_db = compute_frequency_response(
+        sweep.copy(), sweep, fs, f_low=100.0, f_high=1000.0
+    )
+    assert seen == {"f_low": 100.0, "f_high": 1000.0}
+    in_band = (freqs >= 100.0) & (freqs <= 1000.0)
+    assert np.any(in_band)
+    assert np.all(np.isfinite(mag_db[in_band]))

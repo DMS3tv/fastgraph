@@ -166,3 +166,28 @@ def test_ensure_extension_matches_the_former_per_store_helpers(
     fields = {"s": suffix, "S": suffix.upper(), "head": head, "HEAD": head.upper()}
     result = ensure_extension(Path("dir") / selected.format(**fields), suffix)
     assert result == Path("dir") / expected.format(**fields)
+
+
+def test_atomic_write_text_concurrent_threads_do_not_collide(tmp_path: Path) -> None:
+    """Bug #7: same-process threads must not share a PID-only temp file."""
+    import threading
+
+    target = tmp_path / "shared.json"
+    errors: list[BaseException] = []
+
+    def writer(index: int) -> None:
+        try:
+            for _ in range(20):
+                atomic_write_text(target, f'{{"writer": {index}}}', mode=None)
+        except BaseException as exc:  # pragma: no cover - failure path
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(i,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert not errors
+    assert json.loads(target.read_text(encoding="utf-8"))["writer"] in range(4)
+    assert list(tmp_path.glob(".*.tmp-*")) == []

@@ -24,6 +24,7 @@ def test_curator_is_middle_tab(make_main_window) -> None:
     assert [window._tabs.tabText(i) for i in range(window._tabs.count())] == [
         "Frequency Response",
         "Polar",
+        "RTA",
         "Curator",
         "Automation",
         "Settings",

@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from dms.polar import (
     POLAR_FREQ_GRID,
@@ -18,6 +19,7 @@ from dms.polar import (
     load_polar_session,
     save_polar_session,
 )
+from dms.polar.processing import angle_average_curve
 from dms.processing import TimeGate, deconvolve_sweep, generate_log_sweep
 
 
@@ -191,7 +193,7 @@ def test_polar_tab_workflow_and_main_window_tabs(make_main_window) -> None:
     window = make_main_window()
     try:
         labels = [window._tabs.tabText(i) for i in range(window._tabs.count())]
-        assert labels == ["Frequency Response", "Polar", "Curator", "Automation", "Settings"]
+        assert labels == ["Frequency Response", "Polar", "RTA", "Curator", "Automation", "Settings"]
 
         window._shortcut_switch_tab("tab_polar")
         assert window._tabs.currentWidget() is window.polar_tab
@@ -221,3 +223,154 @@ def test_polar_tab_workflow_and_main_window_tabs(make_main_window) -> None:
         assert (export_img.width(), export_img.height()) == (1400, 1200)
     finally:
         window.close()
+
+
+def test_cancel_sweep_calls_abort_and_clears_state(make_main_window, monkeypatch) -> None:
+    """Bug #1: cancel_sweep used nonexistent SweepRunner.stop()."""
+    window = make_main_window()
+    try:
+        tab = window.polar_tab
+        statuses: list[str] = []
+        monkeypatch.setattr(window, "show_status", statuses.append)
+
+        class FakeRunner:
+            def __init__(self, result: bool) -> None:
+                self.result = result
+                self.abort_calls = 0
+
+            def abort(self) -> bool:
+                self.abort_calls += 1
+                return self.result
+
+        fake = FakeRunner(result=True)
+        monkeypatch.setattr(tab, "sweep_runner", fake)
+        tab._sweeping = True
+
+        tab.cancel_sweep()
+
+        assert fake.abort_calls == 1
+        assert tab._sweeping is False
+        assert statuses == ["Polar sweep canceled."]
+        assert tab.cancel_btn.isEnabled() is False
+
+        # abort() timing out keeps _sweeping set so no new sweep can start.
+        fake = FakeRunner(result=False)
+        monkeypatch.setattr(tab, "sweep_runner", fake)
+        tab._sweeping = True
+        statuses.clear()
+
+        tab.cancel_sweep()
+
+        assert fake.abort_calls == 1
+        assert tab._sweeping is True
+        assert statuses == ["Polar sweep is still stopping."]
+    finally:
+        window.close()
+
+
+def test_save_load_preserves_nan_bins_and_individual_sweeps(tmp_path: Path) -> None:
+    """Bug #3: NaN bins must not become 0.0 dB, and sweeps must not collapse."""
+    # Raw curve with unmeasured (NaN) bins.
+    mag = np.full_like(POLAR_FREQ_GRID, -3.0)
+    mag[:5] = np.nan
+    mag[-3:] = np.nan
+    session = PolarSession(
+        config=PolarScanConfig(symmetry="half", step_deg=30),
+        normalized_to_on_axis=False,
+        smoothing_fraction=0,
+    )
+    session.angles[0] = PolarAngleData(angle_deg=0, raw_curves=[(POLAR_FREQ_GRID, mag)])
+    # Two distinct deconvolutions at another angle.
+    deconv_a = _make_synthetic_deconv(attenuation_db=0.0)
+    deconv_b = _make_synthetic_deconv(attenuation_db=-6.0)
+    session.angles[30] = PolarAngleData(
+        angle_deg=30, deconvolutions=[deconv_a, deconv_b]
+    )
+    expected_avg = angle_average_curve(session.angles[30], session.gate, 0, POLAR_FREQ_GRID)
+
+    path = tmp_path / "polar.json"
+    save_polar_session(session, path)
+    assert "NaN" not in path.read_text(encoding="utf-8")
+
+    loaded = load_polar_session(path)
+    # NaN positions survive; finite bins unchanged.
+    loaded_mag = loaded.angles[0].raw_curves[0][1]
+    np.testing.assert_array_equal(np.isnan(loaded_mag), np.isnan(mag))
+    np.testing.assert_allclose(loaded_mag[~np.isnan(mag)], mag[~np.isnan(mag)])
+    # Both deconvolutions persisted as separate curves, not one averaged curve.
+    assert len(loaded.angles[30].raw_curves) == 2
+    assert loaded.angles[30].sweep_count == 2
+    loaded_avg = angle_average_curve(loaded.angles[30], loaded.gate, 0, POLAR_FREQ_GRID)
+    assert expected_avg is not None and loaded_avg is not None
+    np.testing.assert_array_equal(np.isnan(loaded_avg[1]), np.isnan(expected_avg[1]))
+    np.testing.assert_allclose(
+        loaded_avg[1][np.isfinite(expected_avg[1])],
+        expected_avg[1][np.isfinite(expected_avg[1])],
+        atol=1e-6,
+    )
+
+
+def test_angle_average_combines_raw_curves_and_deconvolutions() -> None:
+    """Bug #4: a new sweep must not shadow loaded raw_curves."""
+    deconv = _make_synthetic_deconv(attenuation_db=0.0)
+    raw_mag = np.full_like(POLAR_FREQ_GRID, -3.0)
+    data = PolarAngleData(
+        angle_deg=0,
+        raw_curves=[(POLAR_FREQ_GRID, raw_mag)],
+        deconvolutions=[deconv],
+    )
+    assert data.sweep_count == 2
+
+    gate = TimeGate(enabled=False)
+    combined = angle_average_curve(data, gate, 0, POLAR_FREQ_GRID)
+    deconv_only = angle_average_curve(
+        PolarAngleData(angle_deg=0, deconvolutions=[deconv]), gate, 0, POLAR_FREQ_GRID
+    )
+    assert combined is not None and deconv_only is not None
+    # Power average of the deconv curve and the constant -3 dB raw curve.
+    with np.errstate(invalid="ignore"):
+        expected = 10.0 * np.log10(
+            (np.power(10.0, deconv_only[1] / 10.0) + np.power(10.0, raw_mag / 10.0)) / 2.0
+        )
+    finite = np.isfinite(expected) & np.isfinite(combined[1])
+    assert np.any(finite)
+    np.testing.assert_allclose(combined[1][finite], expected[finite], atol=1e-6)
+    # The raw curve pulls the average below the deconv-only curve.
+    assert np.all(combined[1][finite] <= deconv_only[1][finite] + 1e-9)
+
+
+def test_polar_save_is_atomic_and_load_backs_up_corrupt_file(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """Bug #5: polar save/load must use atomic writes and corrupt-file backup."""
+    import dms.polar.io as polar_io
+
+    session = PolarSession(title="Atomic")
+    session.angles[0] = PolarAngleData(
+        angle_deg=0, raw_curves=[(POLAR_FREQ_GRID, np.zeros_like(POLAR_FREQ_GRID))]
+    )
+    path = tmp_path / "polar.json"
+    save_polar_session(session, path)
+    original = path.read_text(encoding="utf-8")
+
+    # A failing atomic write leaves the previous file untouched.
+    def fail_write(*args, **kwargs):
+        raise OSError("simulated disk full")
+
+    monkeypatch.setattr(polar_io, "atomic_write_text", fail_write)
+    with pytest.raises(OSError, match="simulated disk full"):
+        save_polar_session(session, path)
+    assert path.read_text(encoding="utf-8") == original
+
+    # A corrupt file is moved aside and reported, not raised as JSONDecodeError.
+    monkeypatch.undo()
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(ValueError, match="damaged"):
+        load_polar_session(path)
+    assert not path.exists()
+    backups = list(tmp_path.glob("polar.json.corrupt-*"))
+    assert len(backups) == 1
+    assert backups[0].read_text(encoding="utf-8") == "{not json"
+
+    with pytest.raises(FileNotFoundError):
+        load_polar_session(tmp_path / "missing.json")

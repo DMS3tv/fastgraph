@@ -111,3 +111,56 @@ def test_engine_opens_one_two_by_two_duplex_stream(monkeypatch) -> None:
     assert calls[0]["device"] == (7, 9)
     assert calls[0]["channels"] == (2, 2)
     assert calls[0]["callback"] == engine._callback
+
+
+def test_snapshot_is_safe_while_callback_appends_concurrently() -> None:
+    """Bug #6: snapshot() must copy the deque under a lock, not race appends."""
+    import threading
+
+    engine = ChannelBalanceEngine()
+    engine._sample_rate = 48000
+    inputs = np.column_stack(
+        (
+            np.full(64, 0.25, dtype=np.float32),
+            np.full(64, 0.125, dtype=np.float32),
+        )
+    )
+    errors: list[BaseException] = []
+
+    def producer() -> None:
+        try:
+            for _ in range(300):
+                engine._callback(inputs, np.zeros((64, 2), dtype=np.float32), 64, None, None)
+        except BaseException as exc:  # pragma: no cover - failure path
+            errors.append(exc)
+
+    def consumer() -> None:
+        try:
+            for _ in range(200):
+                left, right, _l, _r, _d = engine.snapshot(128)
+                assert left.shape == right.shape
+        except BaseException as exc:  # pragma: no cover - failure path
+            errors.append(exc)
+
+    threads = [threading.Thread(target=producer) for _ in range(2)]
+    threads += [threading.Thread(target=consumer) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors
+    assert engine.snapshot(128)[0].size > 0
+
+
+def test_parameters_are_an_immutable_lock_free_snapshot() -> None:
+    """Bug #10: the realtime callback reads one tuple, never a Python lock."""
+    engine = ChannelBalanceEngine()
+    engine._sample_rate = 48000
+    engine.set_parameters("square", 99999.0, -9.0)
+    assert engine._parameters == ("square", 20000.0, -9.0)
+    assert not hasattr(engine, "_parameter_lock")
+
+    inputs = np.zeros((64, 2), dtype=np.float32)
+    output = np.zeros((64, 2), dtype=np.float32)
+    engine._callback(inputs, output, 64, None, None)
+    assert np.all(np.abs(output) <= 10.0 ** (-9.0 / 20.0) + 1e-6)

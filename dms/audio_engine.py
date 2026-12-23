@@ -13,7 +13,16 @@ from typing import Any
 
 import numpy as np
 import sounddevice as sd
-from PyQt6.QtCore import QCoreApplication, QObject, QThread, QTimer, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import (
+    QCoreApplication,
+    QMetaObject,
+    QObject,
+    Qt,
+    QThread,
+    QTimer,
+    pyqtSignal,
+    pyqtSlot,
+)
 
 from dms.measurement_alignment import (
     AlignmentSettings,
@@ -594,6 +603,13 @@ class _DevicePollWorker(QObject):
         self._stopped = True
 
     @pyqtSlot()
+    def stop_timer(self) -> None:
+        """Stop the poll timer. Must run on this worker's own thread."""
+        self._stopped = True
+        if self._timer is not None:
+            self._timer.stop()
+
+    @pyqtSlot()
     def begin(self) -> None:
         if self._stopped:
             return
@@ -686,6 +702,13 @@ class DevicePoller(QObject):
         self._worker = None
         if worker is not None:
             worker.request_stop()
+            # Stop the timer on the worker's own thread (queued) before
+            # quitting: a thread that times out below would otherwise keep
+            # polling PortAudio forever as an orphan.
+            with contextlib.suppress(Exception):
+                QMetaObject.invokeMethod(
+                    worker, "stop_timer", Qt.ConnectionType.QueuedConnection
+                )
             with contextlib.suppress(Exception):
                 worker.devices_changed.disconnect(self._on_devices_changed)
         if thread is None:

@@ -43,7 +43,7 @@ class PolarAngleData:
 
     @property
     def sweep_count(self) -> int:
-        return max(len(self.deconvolutions), len(self.raw_curves))
+        return len(self.deconvolutions) + len(self.raw_curves)
 
 
 @dataclass

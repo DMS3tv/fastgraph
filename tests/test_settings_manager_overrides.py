@@ -244,3 +244,24 @@ def test_brand_settings_migration_is_saved(fake_brand, monkeypatch, tmp_path: Pa
     saved = json.loads((tmp_path / "settings.json").read_text())
     assert "old_mode_key" not in saved
     assert saved["brand_mode"] is True
+
+
+def test_failed_save_session_retains_overrides_for_retry(monkeypatch, tmp_path: Path) -> None:
+    """Bug #9: a failed _save() must not drop session overrides."""
+    monkeypatch.setattr(settings_module, "_config_dir", lambda: tmp_path)
+    settings = SettingsManager()
+    assert settings.get("sweep_duration") != 4.0
+    settings.set_session("sweep_duration", 4.0)
+
+    monkeypatch.setattr(settings, "_save", lambda: False)
+    assert settings.save_session("sweep_duration") == []
+    assert settings.save_error, "failure must be distinguishable from no-op"
+    assert settings.session_overrides() == {"sweep_duration": 4.0}
+    assert settings.get("sweep_duration") == 4.0
+    assert not (tmp_path / "settings.json").exists()
+
+    monkeypatch.undo()
+    assert settings.save_session("sweep_duration") == ["sweep_duration"]
+    assert settings.save_error is None
+    assert settings.session_overrides() == {}
+    assert json.loads((tmp_path / "settings.json").read_text())["sweep_duration"] == 4.0

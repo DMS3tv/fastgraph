@@ -1,5 +1,7 @@
 /.venv*
 /dist
+# Local-only agent handoff notes — never publish
+BUG_HANDOFF.md
 /build
 fastgraph.ico
 **/*.pyc

@@ -543,22 +543,31 @@ class MeasureTab(QWidget):
         row_bottom.addWidget(self.bounds_toggle)
 
         row_bottom.addStretch(1)
+        self._add_plot_action_buttons(row_bottom)
+        outer.addLayout(row_bottom)
+        return container
 
+    def _add_plot_action_buttons(self, row: QHBoxLayout) -> None:
         self.gate_menu_btn = self._build_time_gate_menu()
         self.gate_menu_btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.gate_menu_btn.setMinimumWidth(118)
-        row_bottom.addWidget(self.gate_menu_btn)
+        row.addWidget(self.gate_menu_btn)
+
+        self.decay_btn = QPushButton("Decay…")
+        self.decay_btn.setToolTip(
+            "Open Room & Decay Analysis (RT60, Waterfall / CSD, Schroeder EDC)."
+        )
+        self.decay_btn.clicked.connect(self._window.open_decay_dialog)
+        row.addWidget(self.decay_btn)
 
         self.compare_menu_btn = self._window.measure_compare.build_menu()
         self.compare_menu_btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.compare_menu_btn.setMinimumWidth(98)
-        row_bottom.addWidget(self.compare_menu_btn)
+        row.addWidget(self.compare_menu_btn)
 
         self.undo_btn = QPushButton("Undo")
         self.undo_btn.clicked.connect(self._window.measure.undo_last_measurement)
-        row_bottom.addWidget(self.undo_btn)
-        outer.addLayout(row_bottom)
-        return container
+        row.addWidget(self.undo_btn)
 
     def _build_time_gate_menu(self) -> QToolButton:
         button = QToolButton()

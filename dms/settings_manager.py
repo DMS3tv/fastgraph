@@ -146,6 +146,7 @@ class SettingsManager:
         self._data: dict[str, Any] = dict(_DEFAULTS)
         self._session_overrides: dict[str, Any] = {}
         self.load_error: str | None = None
+        self.save_error: str | None = None
         self.corrected_keys: list[str] = []
         self._load()
 
@@ -180,10 +181,26 @@ class SettingsManager:
             keys = [key]
         else:
             return []
+        if not keys:
+            return []
+        pending = {override_key: self._session_overrides[override_key] for override_key in keys}
+        previous = {k: self._data[k] for k in keys if k in self._data}
+        self._data.update(pending)
+        if not self._save():
+            # Persistence failed: restore _data and keep the overrides so a
+            # later save_session() can retry instead of losing them. Record
+            # the failure so callers can tell it apart from "nothing to
+            # save" (both return []).
+            self.save_error = f"Settings could not be saved to {self._path}."
+            for override_key in keys:
+                if override_key in previous:
+                    self._data[override_key] = previous[override_key]
+                else:
+                    self._data.pop(override_key, None)
+            return []
+        self.save_error = None
         for override_key in keys:
-            self._data[override_key] = self._session_overrides.pop(override_key)
-        if keys:
-            self._save()
+            self._session_overrides.pop(override_key, None)
         return keys
 
     def clear_session(self, key: str | None = None) -> None:

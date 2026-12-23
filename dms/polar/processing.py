@@ -74,6 +74,9 @@ def angle_average_curve(
     dst_freqs = np.asarray(freqs_out, dtype=np.float64)
     curves: list[np.ndarray] = []
 
+    # Process both sources: a loaded session populates raw_curves and new
+    # sweeps append to deconvolutions, so an if/elif here would silently drop
+    # the loaded curves as soon as one new sweep was measured.
     if angle_data.deconvolutions:
         for deconv in angle_data.deconvolutions:
             if gate.enabled:
@@ -82,11 +85,9 @@ def angle_average_curve(
                 ir_win = window_impulse_response(deconv)
             freqs, mag_db = frequency_response_from_ir(ir_win, deconv.fs, bin_hz_max=0.5)
             curves.append(_interp_log_freq(freqs, mag_db, dst_freqs))
-    elif angle_data.raw_curves:
+    if angle_data.raw_curves:
         for freqs, mag_db in angle_data.raw_curves:
             curves.append(_interp_log_freq(freqs, mag_db, dst_freqs))
-    else:
-        return None
 
     if not curves:
         return None

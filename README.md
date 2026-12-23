@@ -191,7 +191,7 @@ layer and view controls, and an annotation layer. Open it from the Curator's
 **Present…** button (it copies the current layers), run
 `python main.py --present` (or set `FASTGRAPH_MODE=present`), or build a
 separate app with
-`FASTGRAPH_MODE=present ./build_macos.sh --name "FastGraph Present" --icon "fastgraph present icon.png"`.
+`FASTGRAPH_MODE=present ./build_macos.sh --name "FastGraph Present"`.
 Drawings, tapes and layers in this window are never saved.
 
 | Key | Action |

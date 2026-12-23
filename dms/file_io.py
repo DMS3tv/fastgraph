@@ -22,6 +22,8 @@ import contextlib
 import json
 import os
 import tempfile
+import threading
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -39,6 +41,14 @@ __all__ = [
 
 _DEFAULT_MODE = 0o600
 
+# Serializes the final swap only (temp-file writing stays parallel). On
+# Windows, concurrent ``os.replace`` calls onto the same destination raise
+# ``PermissionError`` (Access is denied) even when each source is unique;
+# POSIX tolerates the race. A lock plus a short retry makes the swap
+# reliable for same-process threads and for transient cross-process locks
+# (e.g. an antivirus scan of the just-replaced file).
+_REPLACE_LOCK = threading.Lock()
+
 
 def _fsync_directory(directory: Path) -> None:
     """Flush the directory entry so the rename survives a power loss."""
@@ -52,6 +62,19 @@ def _fsync_directory(directory: Path) -> None:
         pass
     finally:
         os.close(descriptor)
+
+
+def _replace_atomically(temp_path: Path, target: Path) -> None:
+    with _REPLACE_LOCK:
+        for attempt in range(5):
+            try:
+                os.replace(temp_path, target)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
+        _fsync_directory(target.parent)
 
 
 def _apply_mode(path: Path, mode: int | None) -> None:
@@ -97,8 +120,7 @@ def atomic_write_text(
         if validate is not None:
             validate(temp_path.read_text(encoding=encoding))
         _apply_mode(temp_path, mode)
-        os.replace(temp_path, target)
-        _fsync_directory(target.parent)
+        _replace_atomically(temp_path, target)
     finally:
         try:
             temp_path.unlink()

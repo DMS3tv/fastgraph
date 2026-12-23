@@ -706,9 +706,7 @@ class DevicePoller(QObject):
             # quitting: a thread that times out below would otherwise keep
             # polling PortAudio forever as an orphan.
             with contextlib.suppress(Exception):
-                QMetaObject.invokeMethod(
-                    worker, "stop_timer", Qt.ConnectionType.QueuedConnection
-                )
+                QMetaObject.invokeMethod(worker, "stop_timer", Qt.ConnectionType.QueuedConnection)
             with contextlib.suppress(Exception):
                 worker.devices_changed.disconnect(self._on_devices_changed)
         if thread is None:

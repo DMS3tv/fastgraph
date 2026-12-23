@@ -283,9 +283,7 @@ def test_save_load_preserves_nan_bins_and_individual_sweeps(tmp_path: Path) -> N
     # Two distinct deconvolutions at another angle.
     deconv_a = _make_synthetic_deconv(attenuation_db=0.0)
     deconv_b = _make_synthetic_deconv(attenuation_db=-6.0)
-    session.angles[30] = PolarAngleData(
-        angle_deg=30, deconvolutions=[deconv_a, deconv_b]
-    )
+    session.angles[30] = PolarAngleData(angle_deg=30, deconvolutions=[deconv_a, deconv_b])
     expected_avg = angle_average_curve(session.angles[30], session.gate, 0, POLAR_FREQ_GRID)
 
     path = tmp_path / "polar.json"
@@ -339,9 +337,7 @@ def test_angle_average_combines_raw_curves_and_deconvolutions() -> None:
     assert np.all(combined[1][finite] <= deconv_only[1][finite] + 1e-9)
 
 
-def test_polar_save_is_atomic_and_load_backs_up_corrupt_file(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_polar_save_is_atomic_and_load_backs_up_corrupt_file(monkeypatch, tmp_path: Path) -> None:
     """Bug #5: polar save/load must use atomic writes and corrupt-file backup."""
     import dms.polar.io as polar_io
 

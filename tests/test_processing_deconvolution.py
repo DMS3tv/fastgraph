@@ -278,9 +278,7 @@ def test_compute_frequency_response_honors_custom_band(monkeypatch) -> None:
     monkeypatch.setattr(processing_module, "deconvolve_sweep", spy)
     fs = 48000
     sweep = generate_log_sweep(duration=1.0, fs=fs, f_low=100.0, f_high=1000.0)
-    freqs, mag_db = compute_frequency_response(
-        sweep.copy(), sweep, fs, f_low=100.0, f_high=1000.0
-    )
+    freqs, mag_db = compute_frequency_response(sweep.copy(), sweep, fs, f_low=100.0, f_high=1000.0)
     assert seen == {"f_low": 100.0, "f_high": 1000.0}
     in_band = (freqs >= 100.0) & (freqs <= 1000.0)
     assert np.any(in_band)

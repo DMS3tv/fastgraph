@@ -386,9 +386,7 @@ def test_failed_snapshot_save_keeps_previous_photos(monkeypatch, tmp_path: Path)
 
     # A successful save with the same snapshot does remove the stale photo.
     monkeypatch.setattr(persistence, "atomic_write_text", real_write)
-    persistence.save_rnd_snapshot(
-        second_snapshot, second_sources, path, cleanup_stale_photos=True
-    )
+    persistence.save_rnd_snapshot(second_snapshot, second_sources, path, cleanup_stale_photos=True)
     assert not photo_path.exists()
 
 

@@ -210,15 +210,9 @@ def test_queued_stop_timer_stops_timer_on_worker_thread(qapp, monkeypatch) -> No
     thread.started.connect(worker.begin)
     thread.start()
     try:
-        assert pump_until(
-            qapp, lambda: worker._timer is not None and worker._timer.isActive()
-        )
-        QMetaObject.invokeMethod(
-            worker, "stop_timer", Qt.ConnectionType.QueuedConnection
-        )
-        assert pump_until(
-            qapp, lambda: worker._timer is not None and not worker._timer.isActive()
-        )
+        assert pump_until(qapp, lambda: worker._timer is not None and worker._timer.isActive())
+        QMetaObject.invokeMethod(worker, "stop_timer", Qt.ConnectionType.QueuedConnection)
+        assert pump_until(qapp, lambda: worker._timer is not None and not worker._timer.isActive())
         assert worker._stopped is True
     finally:
         thread.quit()

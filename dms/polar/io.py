@@ -27,15 +27,14 @@ def _encode_values(values: np.ndarray) -> list[float | None]:
     ``NaN``/``inf`` bins are unmeasured, not 0 dB; null round-trips back to
     ``np.nan`` on load instead of becoming a fabricated measurement.
     """
-    return [
-        float(v) if np.isfinite(v) else None for v in np.asarray(values, dtype=float)
-    ]
+    return [float(v) if np.isfinite(v) else None for v in np.asarray(values, dtype=float)]
 
 
 def _decode_values(values: object) -> np.ndarray:
     """Restore a serialized float array, mapping null back to ``np.nan``."""
     return np.asarray(
-        [np.nan if v is None else float(v) for v in values], dtype=np.float64  # type: ignore[union-attr]
+        [np.nan if v is None else float(v) for v in values],
+        dtype=np.float64,  # type: ignore[union-attr]
     )
 
 
@@ -46,9 +45,7 @@ def save_polar_session(session: PolarSession, path: Path | str) -> None:
     for angle, data in sorted(session.angles.items()):
         curves_payload: list[dict[str, list[float | None]]] = []
         for freqs, mag in data.raw_curves:
-            curves_payload.append(
-                {"freqs": _encode_values(freqs), "mag_db": _encode_values(mag)}
-            )
+            curves_payload.append({"freqs": _encode_values(freqs), "mag_db": _encode_values(mag)})
         # Persist each deconvolution as its own gated curve, not a single
         # pre-averaged snapshot: collapsing them discarded the sweep count
         # and any chance of re-averaging the individual sweeps after reload.

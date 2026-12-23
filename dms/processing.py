@@ -341,9 +341,7 @@ def _find_linear_peak(
     nfft = ir.size
     # Harmonic guard geometry depends on the actual sweep band: for a narrow
     # band Δt₂ is larger, so the 20 Hz–20 kHz default would over-constrain it.
-    delta_t2 = harmonic_time_offsets(
-        (2,), duration_s=duration_s, f_low=f_low, f_high=f_high
-    )[2]
+    delta_t2 = harmonic_time_offsets((2,), duration_s=duration_s, f_low=f_low, f_high=f_high)[2]
     guard_post = int(round(PEAK_SEARCH_POST_MS * 1e-3 * fs))
     if delta_t2 > 0.0:
         guard_post = min(guard_post, int(round(0.4 * delta_t2 * fs)))

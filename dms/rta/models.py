@@ -71,6 +71,11 @@ CHANNEL_MODES: tuple[tuple[str, str], ...] = (
 
 MAX_RTA_CHANNELS = 8
 
+# Highest allowed noise RMS level. Random noise peaks reach about 4x its RMS
+# (+12 dB), so anything louder than -12 dBFS RMS would hard-clip at full scale
+# and add distortion to the test signal.
+MAX_NOISE_LEVEL_DBFS = -12.0
+
 
 def rta_mode_fraction(mode: str) -> int | None:
     """Return the fractional-octave divisor (1..48) or None for Spectrum."""
@@ -134,7 +139,7 @@ class NoiseConfig:
     def validated(self, sample_rate: int = 48000) -> NoiseConfig:
         valid_types = {key for key, _ in NOISE_TYPES}
         noise_type = self.noise_type if self.noise_type in valid_types else "pink"
-        level_dbfs = max(-80.0, min(-3.0, float(self.level_dbfs)))
+        level_dbfs = max(-80.0, min(MAX_NOISE_LEVEL_DBFS, float(self.level_dbfs)))
         nyquist_cap = max(1000.0, 0.45 * float(sample_rate))
         low_hz = max(10.0, min(nyquist_cap * 0.5, float(self.low_hz)))
         high_hz = max(low_hz * 1.25, min(nyquist_cap, float(self.high_hz)))

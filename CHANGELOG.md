@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **RTA and RT60 review fixes.**
+  - RTA capture and the noise generator now stop when you leave the RTA tab and
+    before every Frequency Response, R&D or Polar sweep, so noise can no longer
+    play into a measurement.
+  - Spectrum mode reads the true level of tones with every window (a full-scale
+    sine reads -3.0 dBFS; it read -5.4 dBFS with Hann and -8.8 dBFS with
+    Flat-Top).
+  - RT60 uses Lundeby noise-floor detection with Schroeder tail compensation.
+    T20/T30 are only reported when the band has 35/45 dB of decay above the
+    noise (ISO 3382-2), instead of reading short in noisy rooms. About 8x faster.
+  - `Topt` is renamed `Best` (T30, else T20, else EDT) and the midband value is
+    now `T_mid` (500 Hz and 1 kHz octaves). The CSV column `SNR_dB` is now
+    `DecayRange_dB`.
+  - Noise generator level is capped at -12 dBFS RMS so noise peaks never clip.
+  - Peak Hold tracks each frame instead of the running average; adding an RTA
+    channel keeps existing averages; Stereo mode locks its channel boxes.
+  - The Waterfall recompute is debounced while editing its settings, and Polar
+    explains when loaded sweeps keep the gate they were saved with.
+
 - **Bug fixes.** Fixed a crash canceling a Polar sweep, data loss on failed
   R&D/polar/settings saves, `NaN` bins collapsing to `0 dB` and sweeps being
   dropped on polar save/load, cross-thread races in the Channel Balance scope
@@ -17,7 +36,7 @@
     with hidden-line occlusion, presets (`Room Bass 20–300 Hz`, `Full Range`,
     `Driver / Headphone`), adjustable time range/window/slices/dB range/smoothing/depth,
     **2D Spectrogram** heatmap toggle, and 2× PNG export.
-  - **RT60**: ISO 3382-1 reverberation time (`Topt`, `T30`, `T20`, `EDT`) in
+  - **RT60**: ISO 3382-1 reverberation time (`Best`, `T30`, `T20`, `EDT`) in
     1/3-octave and 1/1-octave bands with noise-floor-truncated Schroeder
     integration, midband/broadband summary metrics, **Schroeder EDC** decay
     curves tab, and CSV export.

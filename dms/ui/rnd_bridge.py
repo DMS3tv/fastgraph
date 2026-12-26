@@ -160,6 +160,7 @@ class RndBridge(QObject):
             self._on_rnd_sweep_error(self._window.devices.windows_audio_pair_message())
             return
 
+        self._window.stop_rta_audio()
         self._window.devices.level_monitor.stop()
         self._window.measure.queue.last_timing_quality = None
         self._window.measure.queue.last_diagnostics = None

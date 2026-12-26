@@ -393,13 +393,13 @@ class WaterfallPlotWidget(QWidget):
 
 
 class Rt60PlotWidget(QWidget):
-    """ISO 3382-1 RT60 (Topt, T30, T20, EDT) plot and summary metrics strip."""
+    """ISO 3382-1 RT60 (Best, T30, T20, EDT) plot and summary metrics strip."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._theme = "dark"
         self._result: Rt60Result | None = None
-        self._show_topt = True
+        self._show_best = True
         self._show_t30 = True
         self._show_t20 = True
         self._show_edt = True
@@ -434,8 +434,8 @@ class Rt60PlotWidget(QWidget):
         self.legend = self.plot.addLegend(offset=(12, 12))
         layout.addWidget(self.plot, 1)
 
-        self._topt_curve = self.plot.plot(
-            [], [], name="Topt", symbol="o", symbolSize=6, pen=pg.mkPen("#10B981", width=2.4)
+        self._best_curve = self.plot.plot(
+            [], [], name="Best", symbol="o", symbolSize=6, pen=pg.mkPen("#10B981", width=2.4)
         )
         self._t30_curve = self.plot.plot(
             [], [], name="T30", symbol="s", symbolSize=5, pen=pg.mkPen("#38BDF8", width=1.6)
@@ -456,13 +456,13 @@ class Rt60PlotWidget(QWidget):
     def set_visibility(
         self,
         *,
-        topt: bool | None = None,
+        best: bool | None = None,
         t30: bool | None = None,
         t20: bool | None = None,
         edt: bool | None = None,
     ) -> None:
-        if topt is not None:
-            self._show_topt = bool(topt)
+        if best is not None:
+            self._show_best = bool(best)
         if t30 is not None:
             self._show_t30 = bool(t30)
         if t20 is not None:
@@ -474,7 +474,7 @@ class Rt60PlotWidget(QWidget):
     def set_result(self, result: Rt60Result | None) -> None:
         self._result = result
         if result is None or len(result.band_freqs) == 0:
-            for c in (self._topt_curve, self._t30_curve, self._t20_curve, self._edt_curve):
+            for c in (self._best_curve, self._t30_curve, self._t20_curve, self._edt_curve):
                 c.setData([], [])
             self.midband_label.setText("Midband RT60: —")
             self.t30_label.setText("Broadband T30: —")
@@ -487,7 +487,7 @@ class Rt60PlotWidget(QWidget):
                 return "—"
             return f"{val * 1000.0:.0f} ms" if val < 1.0 else f"{val:.2f} s"
 
-        self.midband_label.setText(f"Midband RT60 (500–2k): {_fmt(result.midband_rt60_s)}")
+        self.midband_label.setText(f"Midband T_mid (500 Hz–1 kHz): {_fmt(result.midband_rt60_s)}")
         self.t30_label.setText(f"Broadband T30: {_fmt(result.broadband_t30_s)}")
         self.t20_label.setText(f"T20: {_fmt(result.broadband_t20_s)}")
         self.edt_label.setText(f"EDT: {_fmt(result.broadband_edt_s)}")
@@ -506,7 +506,7 @@ class Rt60PlotWidget(QWidget):
             else:
                 curve.setData([], [])
 
-        _set(self._topt_curve, result.topt_s, self._show_topt)
+        _set(self._best_curve, result.best_s, self._show_best)
         _set(self._t30_curve, result.t30_s, self._show_t30)
         _set(self._t20_curve, result.t20_s, self._show_t20)
         _set(self._edt_curve, result.edt_s, self._show_edt)
@@ -524,9 +524,9 @@ class Rt60PlotWidget(QWidget):
             axis = self.plot.getAxis(axis_name)
             axis.setPen(pg.mkPen(tokens.plot_grid))
             axis.setTextPen(pg.mkPen(tokens.plot_fg))
-        self._topt_curve.setPen(pg.mkPen(tokens.accent, width=2.4))
-        self._topt_curve.setSymbolBrush(tokens.accent)
-        self._topt_curve.setSymbolPen(tokens.accent)
+        self._best_curve.setPen(pg.mkPen(tokens.accent, width=2.4))
+        self._best_curve.setSymbolBrush(tokens.accent)
+        self._best_curve.setSymbolPen(tokens.accent)
 
 
 class SchroederEdcPlotWidget(QWidget):

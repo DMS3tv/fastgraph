@@ -727,6 +727,7 @@ class MeasureController(QObject):
             self.on_sweep_error(self._window.devices.windows_audio_pair_message())
             return
 
+        self._window.stop_rta_audio()
         self._window.devices.stop_level_monitor()
         self.queue.last_timing_quality = None
         self.queue.last_diagnostics = None

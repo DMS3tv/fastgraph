@@ -50,6 +50,10 @@ class RtaAudioEngine(QObject):
         return self._capture_running
 
     @property
+    def input_channels(self) -> int:
+        return self._input_channels
+
+    @property
     def noise_generator(self) -> NoiseGenerator:
         return self._noise
 

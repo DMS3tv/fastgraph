@@ -323,6 +323,19 @@ class MainWindow(QMainWindow):
         dlg.activateWindow()
         return dlg
 
+    def stop_rta_audio(self) -> bool:
+        """Stop RTA capture and the noise generator; return True if either was running.
+
+        Called when leaving the RTA tab and before every sweep so pink noise can
+        never play into a measurement and the RTA input stream is released.
+        """
+        rta_tab = getattr(self, "rta_tab", None)
+        if rta_tab is None:
+            return False
+        was_running = rta_tab.engine.capture_running or rta_tab.engine.generator_running
+        rta_tab.stop_all()
+        return was_running
+
     def _on_tab_changed(self, index: int) -> None:
         self._sync_nav_buttons(index)
         self._close_inputs_overlay()
@@ -330,8 +343,11 @@ class MainWindow(QMainWindow):
         if self._tabs.currentWidget() is not self.measure_tab:
             self.measure.stop_channel_balance()
         rta_tab = getattr(self, "rta_tab", None)
-        if rta_tab is not None and self._tabs.currentWidget() is rta_tab:
-            rta_tab.refresh_device_channels()
+        if rta_tab is not None:
+            if self._tabs.currentWidget() is rta_tab:
+                rta_tab.refresh_device_channels()
+            elif self.stop_rta_audio():
+                self.show_status("RTA and noise generator stopped when leaving the RTA tab.")
         if self._tabs.currentWidget() is self._settings_scroll:
             self._settings_widget.refresh_from_settings()
 

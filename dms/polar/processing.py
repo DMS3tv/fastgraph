@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -55,7 +56,9 @@ def _interp_log_freq(
 
 def _power_average_db(curves_db: list[np.ndarray]) -> np.ndarray:
     stack = np.vstack(curves_db)
-    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"), warnings.catch_warnings():
+        # Bins unmeasured at every angle are expected; they become NaN below.
+        warnings.simplefilter("ignore", category=RuntimeWarning)
         linear_power = np.power(10.0, stack / 10.0)
         mean_power = np.nanmean(linear_power, axis=0)
         avg_db = 10.0 * np.log10(np.clip(mean_power, 1e-24, None))

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from dms.decay import (
     WaterfallConfig,
@@ -147,3 +148,42 @@ def test_decay_dialog_ui_and_png_export(make_main_window, tmp_path: Path) -> Non
     finally:
         dlg.close()
         dlg.deleteLater()
+
+
+def _noisy_decay_ir(
+    rt60_s: float, noise_db: float, *, fs: int = 48000, seed: int = 0
+) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    n = int(2.5 * fs)
+    t = np.arange(n) / fs
+    ir = rng.standard_normal(n) * np.power(10.0, -3.0 * t / rt60_s)
+    return ir + rng.standard_normal(n) * 10.0 ** (noise_db / 20.0)
+
+
+def test_rt60_rejects_t20_t30_when_noise_floor_is_too_high() -> None:
+    fs = 48000
+    # Only ~30 dB of decay above the noise: T20 (needs 35 dB) and T30 (45 dB)
+    # must be withheld instead of reported short.
+    res = compute_rt60(_noisy_decay_ir(0.30, -30.0, fs=fs), fs, octave_fraction=1)
+    mid = (res.band_freqs >= 250.0) & (res.band_freqs <= 4000.0)
+    assert np.all(np.isnan(res.t30_s[mid]))
+    assert np.all(np.isnan(res.t20_s[mid]))
+    assert np.all(res.snr_db[mid] < 35.0)
+    # EDT still available and close to the true value.
+    assert np.nanmedian(res.edt_s[mid]) == pytest.approx(0.30, rel=0.15)
+
+
+@pytest.mark.parametrize("noise_db", [-55.0, -45.0])
+def test_rt60_noise_compensation_stays_accurate(noise_db: float) -> None:
+    fs = 48000
+    res = compute_rt60(_noisy_decay_ir(1.0, noise_db, fs=fs, seed=2), fs, octave_fraction=1)
+    mid = (res.band_freqs >= 250.0) & (res.band_freqs <= 4000.0)
+    assert np.nanmedian(res.t20_s[mid]) == pytest.approx(1.0, rel=0.06)
+    assert np.nanmedian(res.best_s[mid]) == pytest.approx(1.0, rel=0.06)
+
+
+def test_midband_uses_500hz_and_1khz_octaves() -> None:
+    fs = 48000
+    res = compute_rt60(_noisy_decay_ir(0.6, -70.0, fs=fs, seed=4), fs, octave_fraction=1)
+    in_mid = np.isin(res.band_freqs, (500.0, 1000.0))
+    assert res.midband_rt60_s == pytest.approx(float(np.mean(res.best_s[in_mid])))

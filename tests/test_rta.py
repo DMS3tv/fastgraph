@@ -253,3 +253,110 @@ def test_rta_tab_ui_modes_snapshot_and_save_to_list(make_main_window) -> None:
     assert saved is not None
     assert len(window._rnd_widget.session.measurements) == before + 1
     assert "RTA" in saved.name
+
+
+@pytest.mark.parametrize("window", ["hann", "blackman_harris", "flat_top", "rectangular"])
+def test_spectrum_mode_reads_true_tone_level_for_every_window(window: str) -> None:
+    sr = 48000
+    n_fft = 8192
+    # Bin-centred tone so scalloping loss does not blur the window comparison.
+    freq = 64 * sr / n_fft
+    t = np.arange(4 * n_fft, dtype=np.float64) / sr
+    tone = np.sin(2.0 * np.pi * freq * t)  # full-scale sine: -3.01 dBFS RMS
+    acc = RtaAccumulator(
+        sample_rate=sr,
+        config=RtaConfig(mode="spectrum", fft_size=n_fft, window=window, averaging="none"),
+    )
+    acc.push_block(tone)
+    snap = acc.snapshot()
+    assert snap.average_db is not None
+    assert float(np.max(snap.average_db)) == pytest.approx(-3.01, abs=0.05)
+
+    acc.set_config(RtaConfig(mode="1/3", fft_size=n_fft, window=window, averaging="none"))
+    assert float(np.max(acc.snapshot().average_db)) == pytest.approx(-3.01, abs=0.05)
+
+
+def test_peak_hold_tracks_instantaneous_frames_not_the_average() -> None:
+    sr = 48000
+    n_fft = 4096
+    acc = RtaAccumulator(
+        sample_rate=sr,
+        config=RtaConfig(mode="1/3", fft_size=n_fft, averaging="forever", peak_hold=True),
+    )
+    t = np.arange(n_fft * 8, dtype=np.float64) / sr
+    quiet = 0.01 * np.sin(2.0 * np.pi * 1000.0 * t)
+    acc.push_block(quiet)
+    loud = 0.5 * np.sin(2.0 * np.pi * 1000.0 * t[:n_fft])
+    acc.push_block(loud)
+    acc.push_block(quiet)
+    snap = acc.snapshot()
+    assert snap.peak_db is not None and snap.average_db is not None
+    # The single loud frame (-9 dBFS) sets the peak; the forever average stays far lower.
+    assert float(np.max(snap.peak_db)) == pytest.approx(-9.03, abs=1.0)
+    assert float(np.max(snap.average_db)) < float(np.max(snap.peak_db)) - 6.0
+
+
+def test_adding_a_channel_keeps_existing_averages_and_new_channel_converges() -> None:
+    sr = 48000
+    n_fft = 4096
+    acc = RtaAccumulator(
+        sample_rate=sr,
+        config=RtaConfig(mode="1/3", fft_size=n_fft, averaging="forever"),
+        channel_indices=(0,),
+    )
+    t = np.arange(n_fft * 20, dtype=np.float64) / sr
+    stereo = np.column_stack(
+        [0.5 * np.sin(2.0 * np.pi * 1000.0 * t), 0.1 * np.sin(2.0 * np.pi * 1000.0 * t)]
+    )
+    acc.push_block(stereo)
+    before = acc.snapshot().channel_db[0].copy()
+
+    acc.set_channels((0, 1))
+    assert np.allclose(acc.snapshot().channel_db[0], before)
+
+    # New channel's forever average must follow its own frame count, so a level
+    # change after joining is reflected (a global count would freeze it).
+    acc.push_block(stereo[: n_fft * 2])
+    louder = np.column_stack([stereo[:, 0], stereo[:, 0]])
+    acc.push_block(louder)
+    ch1_peak = float(np.max(acc.snapshot().channel_db[1]))
+    assert ch1_peak > -12.0
+
+
+def test_noise_level_is_capped_so_peaks_do_not_clip() -> None:
+    from dms.rta.models import MAX_NOISE_LEVEL_DBFS
+
+    cfg = NoiseConfig(noise_type="pink", level_dbfs=-3.0).validated()
+    assert cfg.level_dbfs == MAX_NOISE_LEVEL_DBFS
+    gen = NoiseGenerator(sample_rate=48000, config=cfg, seed=3)
+    block = np.concatenate([gen.next_mono_block(4800) for _ in range(20)])
+    clipped = np.mean(np.abs(block) >= 0.999)
+    assert clipped < 1e-3
+
+
+def test_leaving_rta_tab_or_starting_a_sweep_stops_rta_audio(make_main_window, monkeypatch) -> None:
+    window = make_main_window()
+    tab = window.rta_tab
+    state = {"capture": True, "generator": True}
+    monkeypatch.setattr(type(tab.engine), "capture_running", property(lambda _s: state["capture"]))
+    monkeypatch.setattr(
+        type(tab.engine), "generator_running", property(lambda _s: state["generator"])
+    )
+    stopped: list[str] = []
+
+    def _fake_stop_all() -> None:
+        stopped.append("stop")
+        state["capture"] = False
+        state["generator"] = False
+
+    monkeypatch.setattr(tab, "stop_all", _fake_stop_all)
+
+    window._shortcut_switch_tab("tab_rta")
+    assert stopped == []
+    window._shortcut_switch_tab("tab_measure")
+    assert stopped == ["stop"]
+
+    # Nothing running: helper reports False but still releases streams.
+    assert window.stop_rta_audio() is False
+    state["generator"] = True
+    assert window.stop_rta_audio() is True

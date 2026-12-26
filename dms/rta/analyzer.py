@@ -159,6 +159,12 @@ class RtaAccumulator:
         # across fractional-octave bands.
         win_enbw_norm = float(np.sum(self._window**2))
         self._power_scale = 2.0 / (float(n) * max(win_enbw_norm, 1e-12))
+        # Spectrum mode shows per-bin levels, so a tone must read its true RMS
+        # level whatever the window: scale by the window's equivalent noise
+        # bandwidth in bins (Hann 1.5, Flat-Top ~3.8). Band modes integrate
+        # power across bins and need no correction.
+        coherent_sum = float(np.sum(self._window))
+        self._enbw_bins = float(n) * win_enbw_norm / max(coherent_sum * coherent_sum, 1e-24)
         self._hop = max(1, int(round(n * (1.0 - self._config.overlap))))
         self._freqs = np.fft.rfftfreq(n, d=1.0 / float(self._sample_rate))
         self.reset()
@@ -179,6 +185,10 @@ class RtaAccumulator:
         elif not new_cfg.peak_hold:
             self._peak_power = None
 
+    @property
+    def enbw_bins(self) -> float:
+        return self._enbw_bins
+
     def set_sample_rate(self, sample_rate: int) -> None:
         sr = max(8000, int(sample_rate))
         if sr != self._sample_rate:
@@ -187,9 +197,19 @@ class RtaAccumulator:
 
     def set_channels(self, channel_indices: tuple[int, ...] | list[int]) -> None:
         cleaned = tuple(sorted(set(int(c) for c in channel_indices if int(c) >= 0))) or (0,)
-        if cleaned != self._channels:
-            self._channels = cleaned
-            self.reset()
+        if cleaned == self._channels:
+            return
+        # Keep the running averages of channels that stay selected; only new
+        # channels start fresh. Buffers restart so every channel stays aligned.
+        self._channels = cleaned
+        self._buffers = {ch: np.zeros(0, dtype=np.float64) for ch in cleaned}
+        self._avg_power = {ch: self._avg_power.get(ch) for ch in cleaned}
+        self._history = {
+            ch: self._history.get(ch) or deque(maxlen=self._config.avg_count) for ch in cleaned
+        }
+        self._channel_frames = {ch: self._channel_frames.get(ch, 0) for ch in cleaned}
+        self._channel_rms_dbfs = {ch: self._channel_rms_dbfs.get(ch, -120.0) for ch in cleaned}
+        self._peak_power = None
 
     def reset(self) -> None:
         n_bins = self._config.fft_size // 2 + 1
@@ -201,6 +221,7 @@ class RtaAccumulator:
             ch: deque(maxlen=self._config.avg_count) for ch in self._channels
         }
         self._channel_rms_dbfs: dict[int, float] = {ch: -120.0 for ch in self._channels}
+        self._channel_frames: dict[int, int] = {ch: 0 for ch in self._channels}
         self._peak_power: np.ndarray | None = None
         self._frame_count = 0
         self._n_bins = n_bins
@@ -246,8 +267,9 @@ class RtaAccumulator:
                 if n_fft % 2 == 0:
                     power[-1] *= 0.5
                 self._update_channel_average(ch, power)
-                if self._avg_power[ch] is not None:
-                    frame_powers.append(self._avg_power[ch])  # type: ignore[arg-type]
+                # Peak Hold tracks each instantaneous frame, not the running
+                # average, so it shows the loudest moment in every bin.
+                frame_powers.append(power)
 
             self._frame_count += 1
             processed += 1
@@ -268,15 +290,17 @@ class RtaAccumulator:
     def _update_channel_average(self, ch: int, power: np.ndarray) -> None:
         mode = self._config.averaging
         prev = self._avg_power[ch]
+        self._channel_frames[ch] = self._channel_frames.get(ch, 0) + 1
         if mode == "none" or prev is None:
             self._avg_power[ch] = power.copy()
+            self._channel_frames[ch] = 1
             if mode == "linear_n":
                 self._history[ch].clear()
                 self._history[ch].append(power.copy())
             return
 
         if mode == "forever":
-            n = self._frame_count + 1
+            n = self._channel_frames[ch]
             self._avg_power[ch] = prev + (power - prev) / float(n)
         elif mode == "exponential":
             alpha = 2.0 / (float(self._config.avg_count) + 1.0)
@@ -300,6 +324,7 @@ class RtaAccumulator:
             else self._channels
         )
 
+        display_gain = self._enbw_bins if frac is None else 1.0
         freqs = np.array([], dtype=np.float64)
         channel_db: dict[int, np.ndarray] = {}
         active_powers: list[np.ndarray] = []
@@ -311,7 +336,7 @@ class RtaAccumulator:
             active_powers.append(pwr)
             f_out, db_out = spectrum_to_rta_bands(
                 self._freqs,
-                pwr,
+                pwr * display_gain,
                 frac,
                 f_min=self._config.f_min,
                 f_max=self._config.f_max,
@@ -326,7 +351,7 @@ class RtaAccumulator:
             mean_power = np.mean(active_powers, axis=0)
             f_avg, avg_db = spectrum_to_rta_bands(
                 self._freqs,
-                mean_power,
+                mean_power * display_gain,
                 frac,
                 f_min=self._config.f_min,
                 f_max=self._config.f_max,
@@ -340,7 +365,7 @@ class RtaAccumulator:
         if self._config.peak_hold and self._peak_power is not None:
             f_pk, pk_db = spectrum_to_rta_bands(
                 self._freqs,
-                self._peak_power,
+                self._peak_power * display_gain,
                 frac,
                 f_min=self._config.f_min,
                 f_max=self._config.f_max,

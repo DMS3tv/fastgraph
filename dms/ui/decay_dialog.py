@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -81,6 +81,11 @@ class DecayAnalysisDialog(QDialog):
         self._sources: list[tuple[str, SweepDeconvolution | tuple[np.ndarray, int]]] = []
         self._rt60_result: Rt60Result | None = None
         self._waterfall_result: WaterfallResult | None = None
+        # Coalesce bursts of spinbox steps/typing into one Waterfall recompute.
+        self._wf_timer = QTimer(self)
+        self._wf_timer.setSingleShot(True)
+        self._wf_timer.setInterval(120)
+        self._wf_timer.timeout.connect(self._recompute_waterfall)
 
         self._build_ui()
         self.apply_theme(self._window._theme_controller.theme)
@@ -158,7 +163,7 @@ class DecayAnalysisDialog(QDialog):
         self.wf_slices_spin = QSpinBox()
         self.wf_slices_spin.setRange(8, 100)
         self.wf_slices_spin.setValue(36)
-        self.wf_slices_spin.valueChanged.connect(self._recompute_waterfall)
+        self.wf_slices_spin.valueChanged.connect(self._schedule_waterfall)
         form.addRow("Slices", self.wf_slices_spin)
 
         self.wf_dbrange_spin = self._make_double_spin(15.0, 90.0, 45.0, " dB", 5.0)
@@ -203,8 +208,11 @@ class DecayAnalysisDialog(QDialog):
         spin.setSingleStep(step)
         spin.setSuffix(suffix)
         spin.setValue(value)
-        spin.valueChanged.connect(self._recompute_waterfall)
+        spin.valueChanged.connect(self._schedule_waterfall)
         return spin
+
+    def _schedule_waterfall(self, *_args) -> None:
+        self._wf_timer.start()
 
     def _build_rt60_tab(self) -> QWidget:
         page = QWidget()
@@ -221,10 +229,13 @@ class DecayAnalysisDialog(QDialog):
         self.rt60_res_combo.currentIndexChanged.connect(self._recompute_rt60)
         bar.addWidget(self.rt60_res_combo)
 
-        self.show_topt_toggle = ToggleSwitch("Topt")
-        self.show_topt_toggle.setChecked(True)
-        self.show_topt_toggle.stateChanged.connect(self._sync_rt60_visibility)
-        bar.addWidget(self.show_topt_toggle)
+        self.show_best_toggle = ToggleSwitch("Best")
+        self.show_best_toggle.setToolTip(
+            "Most reliable value per band: T30 when the decay range allows, else T20, else EDT."
+        )
+        self.show_best_toggle.setChecked(True)
+        self.show_best_toggle.stateChanged.connect(self._sync_rt60_visibility)
+        bar.addWidget(self.show_best_toggle)
 
         self.show_t30_toggle = ToggleSwitch("T30")
         self.show_t30_toggle.setChecked(True)
@@ -366,6 +377,7 @@ class DecayAnalysisDialog(QDialog):
         self._recompute_waterfall()
 
     def _recompute_waterfall(self, *_args) -> None:
+        self._wf_timer.stop()
         src = self._active_source()
         if src is None:
             self._waterfall_result = None
@@ -407,7 +419,7 @@ class DecayAnalysisDialog(QDialog):
 
     def _sync_rt60_visibility(self, *_args) -> None:
         self.rt60_plot.set_visibility(
-            topt=self.show_topt_toggle.isChecked(),
+            best=self.show_best_toggle.isChecked(),
             t30=self.show_t30_toggle.isChecked(),
             t20=self.show_t20_toggle.isChecked(),
             edt=self.show_edt_toggle.isChecked(),
@@ -446,14 +458,14 @@ class DecayAnalysisDialog(QDialog):
         if not path_str:
             return None
         target = Path(path_str)
-        lines = ["Frequency_Hz,Topt_s,T30_s,T20_s,EDT_s,SNR_dB,R2"]
+        lines = ["Frequency_Hz,Best_s,T30_s,T20_s,EDT_s,DecayRange_dB,R2"]
         for i, fc in enumerate(res.band_freqs):
 
             def _f(v: float) -> str:
                 return f"{v:.4f}" if np.isfinite(v) else ""
 
             lines.append(
-                f"{fc:.1f},{_f(res.topt_s[i])},{_f(res.t30_s[i])},"
+                f"{fc:.1f},{_f(res.best_s[i])},{_f(res.t30_s[i])},"
                 f"{_f(res.t20_s[i])},{_f(res.edt_s[i])},{_f(res.snr_db[i])},{_f(res.r2[i])}"
             )
         atomic_write_text(target, "\n".join(lines) + "\n")

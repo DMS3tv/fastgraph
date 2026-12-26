@@ -544,12 +544,30 @@ class PolarTab(QWidget):
         self._refresh_all()
         self._window.show_status(
             f"Polar gate set to {self.session.gate.post_ms:.1f} ms "
-            f"(valid above {result.cutoff_hz:.0f} Hz)."
+            f"(valid above {result.cutoff_hz:.0f} Hz)." + self._fixed_gate_note()
         )
+
+    def _fixed_gate_note(self) -> str:
+        """Explain that sweeps loaded from a saved session cannot be re-gated."""
+        loaded = sum(len(data.raw_curves) for data in self.session.angles.values())
+        if loaded == 0:
+            return ""
+        subject = (
+            "1 loaded sweep keeps the gate it was"
+            if loaded == 1
+            else (f"{loaded} loaded sweeps keep the gate they were")
+        )
+        return f" {subject} saved with; only sweeps measured this session are re-gated."
+
+    def _after_gate_change(self) -> None:
+        self._refresh_all()
+        note = self._fixed_gate_note()
+        if note:
+            self._window.show_status(note.strip())
 
     def _on_gate_changed(self, checked: bool) -> None:
         self.session.gate = replace(self.session.gate, enabled=bool(checked))
-        self._refresh_all()
+        self._after_gate_change()
 
     def _on_gate_ms_changed(self, value: float) -> None:
         ms = max(GATE_MS_MIN, min(GATE_MS_MAX, float(value)))
@@ -557,7 +575,7 @@ class PolarTab(QWidget):
         self.gate_hz_spin.blockSignals(True)
         self.gate_hz_spin.setValue(gate_ms_to_cutoff_hz(ms))
         self.gate_hz_spin.blockSignals(False)
-        self._refresh_all()
+        self._after_gate_change()
 
     def _on_gate_hz_changed(self, value: float) -> None:
         ms = max(GATE_MS_MIN, min(GATE_MS_MAX, cutoff_hz_to_gate_ms(max(0.1, float(value)))))
@@ -565,7 +583,7 @@ class PolarTab(QWidget):
         self.gate_ms_spin.blockSignals(True)
         self.gate_ms_spin.setValue(ms)
         self.gate_ms_spin.blockSignals(False)
-        self._refresh_all()
+        self._after_gate_change()
 
     def _on_view_options_changed(self, *_args) -> None:
         self.session.normalized_to_on_axis = bool(self.normalize_toggle.isChecked())
@@ -640,6 +658,7 @@ class PolarTab(QWidget):
         if output_device is None or input_device is None:
             self._window.show_status("Select audio input and output devices before measuring.")
             return
+        self._window.stop_rta_audio()
         self._window.devices.stop_level_monitor()
         fs = int(self._settings.get("sample_rate"))
         sweep = generate_log_sweep(

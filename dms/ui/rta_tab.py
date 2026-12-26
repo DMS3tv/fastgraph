@@ -30,6 +30,7 @@ from dms.rta.models import (
     AVERAGING_MODES,
     CHANNEL_MODES,
     FFT_SIZES,
+    MAX_NOISE_LEVEL_DBFS,
     MAX_RTA_CHANNELS,
     NOISE_TYPES,
     OUTPUT_ROUTES,
@@ -297,7 +298,10 @@ class RtaTab(QWidget):
         form.addRow("Signal", self.noise_type_combo)
 
         self.noise_level_spin = QDoubleSpinBox()
-        self.noise_level_spin.setRange(-80.0, -3.0)
+        self.noise_level_spin.setRange(-80.0, MAX_NOISE_LEVEL_DBFS)
+        self.noise_level_spin.setToolTip(
+            "Noise RMS level. Capped at -12 dBFS so noise peaks never clip."
+        )
         self.noise_level_spin.setSingleStep(1.0)
         self.noise_level_spin.setDecimals(1)
         self.noise_level_spin.setSuffix(" dBFS")
@@ -454,6 +458,9 @@ class RtaTab(QWidget):
             swatch.setVisible(visible)
             cb.setVisible(visible)
             lvl.setVisible(visible)
+            # Stereo always analyzes Ch 1 and Ch 2, so its boxes are shown
+            # checked but locked rather than looking editable and being ignored.
+            cb.setEnabled(mode != "stereo")
 
     def _selected_channels(self) -> tuple[int, ...]:
         mode = str(self.channel_mode_combo.currentData() or "single")
@@ -565,10 +572,14 @@ class RtaTab(QWidget):
 
     def _apply_channel_selection(self) -> None:
         selected = self._selected_channels()
+        # Channels that stay selected keep their running averages.
         self.accumulator.set_channels(selected)
-        if self.engine.capture_running:
+        needed_channels = max(selected) + 1
+        if self.engine.capture_running and needed_channels > self.engine.input_channels:
+            # The open stream lacks the new channel: reopen it wider, but
+            # without clearing the averages already collected.
             self.stop_capture()
-            self.start_capture()
+            self.start_capture(reset_averages=False)
         else:
             self._refresh_plot_from_accumulator()
 
@@ -607,7 +618,7 @@ class RtaTab(QWidget):
         else:
             self.start_capture()
 
-    def start_capture(self) -> bool:
+    def start_capture(self, *, reset_averages: bool = True) -> bool:
         self.refresh_device_channels()
         input_dev = self._window.devices.current_input_device()
         if input_dev is None:
@@ -623,7 +634,8 @@ class RtaTab(QWidget):
 
         self.accumulator.set_sample_rate(sample_rate)
         self.accumulator.set_channels(selected)
-        self.accumulator.reset()
+        if reset_averages:
+            self.accumulator.reset()
 
         # Pause background level monitors while RTA holds the input stream
         if not self._paused_level_monitor:

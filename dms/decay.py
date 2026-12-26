@@ -1,4 +1,4 @@
-"""Room & decay analysis: ISO 3382-1 RT60 (EDT/T20/T30/Topt) and Waterfall / CSD."""
+"""Room & decay analysis: ISO 3382-1 RT60 (EDT/T20/T30) and Waterfall / CSD."""
 
 from __future__ import annotations
 
@@ -56,8 +56,8 @@ class Rt60Result:
     edt_s: np.ndarray
     t20_s: np.ndarray
     t30_s: np.ndarray
-    topt_s: np.ndarray
-    snr_db: np.ndarray
+    best_s: np.ndarray  # T30 when valid, else T20, else EDT
+    snr_db: np.ndarray  # decay range above the noise floor (dB)
     r2: np.ndarray
     edc_time_ms: np.ndarray
     edc_curves_db: dict[float, np.ndarray]
@@ -153,48 +153,146 @@ def extract_causal_ir(
     return raw[peak_idx : peak_idx + max_samples].copy(), sample_rate
 
 
+# Minimum decay range above the noise floor each metric needs. ISO 3382-2
+# asks for the noise floor to sit at least 10 dB below the bottom of the
+# evaluation range: EDT ends at -10 dB, T20 at -25 dB, T30 at -35 dB.
+_MIN_RANGE_EDT_DB = 20.0
+_MIN_RANGE_T20_DB = 35.0
+_MIN_RANGE_T30_DB = 45.0
+
+# Midband reverberation time T_mid averages the 500 Hz and 1 kHz octaves; in
+# 1/3-octave mode those octaves span the 400 Hz to 1.25 kHz bands.
+_MIDBAND_LOW_HZ = 355.0
+_MIDBAND_HIGH_HZ = 1410.0
+
+
+@dataclass(frozen=True)
+class _DecayAnalysis:
+    """Noise-compensated Schroeder curve plus where the decay meets the noise."""
+
+    edc_db: np.ndarray
+    decay_range_db: float  # start-of-decay level above the noise floor (dB)
+    cross_index: int  # sample where the decay reaches the noise floor
+
+
+def _block_envelope(energy: np.ndarray, fs: int, block: int) -> tuple[np.ndarray, np.ndarray]:
+    block = max(1, int(block))
+    count = len(energy) // block
+    if count == 0:
+        return np.zeros(0), np.zeros(0)
+    env = energy[: count * block].reshape(count, block).mean(axis=1)
+    times = (np.arange(count, dtype=np.float64) + 0.5) * block / float(fs)
+    return times, env
+
+
+def _fit_line(x: np.ndarray, y: np.ndarray) -> tuple[float, float] | None:
+    if len(x) < 2:
+        return None
+    slope, intercept = np.polyfit(x, y, 1)
+    if not np.isfinite(slope) or slope >= -1e-6:
+        return None
+    return float(slope), float(intercept)
+
+
+def _analyze_decay(band_ir: np.ndarray, fs: int) -> _DecayAnalysis:
+    """Lundeby-style noise-floor detection with Schroeder tail compensation.
+
+    Iteratively estimates the noise floor and the late-decay slope on a
+    block-averaged energy envelope, finds where the decay crosses the noise,
+    integrates backwards only up to that point, and adds the modelled energy
+    of the decay beyond it so the curve is not bent down by truncation.
+    """
+    h = np.asarray(band_ir, dtype=np.float64)
+    n = len(h)
+    energy = h * h
+    ref = float(np.max(energy)) if n else 0.0
+    if n < 16 or ref <= 1e-30:
+        return _DecayAnalysis(np.full(n, -120.0), 0.0, n)
+
+    tail_start = int(n * 0.9)
+    noise = max(float(np.mean(energy[tail_start:])), ref * 1e-15)
+
+    def to_db(values: np.ndarray | float) -> np.ndarray | float:
+        return 10.0 * np.log10(np.maximum(values, 1e-30) / ref)
+
+    times, env = _block_envelope(energy, fs, int(round(0.010 * fs)))
+    if len(env) < 4:
+        times, env = _block_envelope(energy, fs, max(1, n // 8))
+    env_db = to_db(env)
+    noise_db = float(to_db(noise))
+    peak_block = int(np.argmax(env_db))
+    start_level_db = float(env_db[peak_block])
+
+    cross_t = n / float(fs)
+    fit = None
+    after = np.flatnonzero(env_db[peak_block:] <= noise_db + 10.0)
+    stop = peak_block + int(after[0]) if len(after) else len(env_db)
+    if stop - peak_block >= 2:
+        fit = _fit_line(times[peak_block:stop], env_db[peak_block:stop])
+    if fit is not None:
+        slope, intercept = fit
+        cross_t = (noise_db - intercept) / slope
+        for _ in range(6):
+            # About five envelope blocks per 10 dB of decay.
+            block = int(round((10.0 / -slope) / 5.0 * fs))
+            block = max(int(0.001 * fs), min(block, max(1, n // 8)))
+            times, env = _block_envelope(energy, fs, block)
+            env_db = to_db(env)
+            # Noise: from 10 dB of decay past the crossing to the end, but
+            # always at least the last 10 % of the response.
+            noise_start = int((cross_t + 10.0 / -slope) * fs)
+            noise_start = max(0, min(noise_start, tail_start))
+            noise = max(float(np.mean(energy[noise_start:])), ref * 1e-15)
+            noise_db = float(to_db(noise))
+            # Late decay: from 25 dB down to 5 dB above the noise.
+            peak_block = int(np.argmax(env_db))
+            seg = env_db[peak_block:]
+            hi_idx = np.flatnonzero(seg <= min(noise_db + 25.0, float(seg[0])))
+            lo_idx = np.flatnonzero(seg <= noise_db + 5.0)
+            if len(hi_idx) == 0:
+                break
+            i0 = peak_block + int(hi_idx[0])
+            i1 = peak_block + int(lo_idx[0]) if len(lo_idx) else len(env_db)
+            new_fit = _fit_line(times[i0:i1], env_db[i0:i1])
+            if new_fit is None:
+                break
+            slope, intercept = new_fit
+            new_cross = (noise_db - intercept) / slope
+            converged = abs(new_cross - cross_t) < 0.001
+            cross_t = new_cross
+            if converged:
+                break
+
+    cross = int(round(cross_t * fs))
+    cross = max(min(n, int(round(0.010 * fs))), min(n, cross))
+    decay_range_db = max(0.0, start_level_db - noise_db)
+
+    tail_sum = np.cumsum(energy[:cross][::-1])[::-1]
+    compensation = 0.0
+    tail_model = np.zeros(0)
+    if fit is not None and cross < n:
+        # Energy per sample follows ref * 10^((intercept + slope * t) / 10).
+        k = slope * np.log(10.0) / 10.0
+        level_at_cross = ref * 10.0 ** ((intercept + slope * cross / fs) / 10.0)
+        compensation = level_at_cross * fs / -k
+        t_after = np.arange(n - cross, dtype=np.float64) / float(fs)
+        tail_model = compensation * np.exp(k * t_after)
+    edc = np.empty(n, dtype=np.float64)
+    edc[:cross] = tail_sum + compensation
+    if cross < n:
+        edc[cross:] = tail_model if len(tail_model) else max(float(energy[cross - 1]), 1e-30)
+    e0 = max(float(edc[0]), 1e-30)
+    edc_db = 10.0 * np.log10(np.maximum(edc / e0, 1e-12))
+    return _DecayAnalysis(edc_db, float(decay_range_db), int(cross))
+
+
 def schroeder_edc_db(
     band_ir: np.ndarray,
     fs: int,
 ) -> tuple[np.ndarray, float]:
-    """Compute noise-floor-truncated Schroeder backward energy decay curve (dB) and SNR (dB)."""
-    h = np.asarray(band_ir, dtype=np.float64)
-    n = len(h)
-    if n < 16:
-        return np.zeros(n, dtype=np.float64), 0.0
-
-    energy = h * h
-    peak_win = max(1, int(round(0.005 * fs)))
-    peak_energy = float(np.max(energy[: min(n, peak_win * 4)]))
-    if peak_energy <= 1e-24:
-        return np.full(n, -120.0, dtype=np.float64), 0.0
-
-    # Estimate steady noise floor from the final 10% of the impulse tail
-    tail_start = max(int(n * 0.90), n - max(16, int(0.05 * fs)))
-    noise_floor = float(np.mean(energy[tail_start:]))
-    snr_db = 10.0 * np.log10(peak_energy / max(noise_floor, 1e-24))
-
-    # Find truncation knee where smoothed energy approaches the noise floor (~+5 dB above noise)
-    smooth_len = max(1, int(round(0.020 * fs)))
-    kernel = np.ones(smooth_len, dtype=np.float64) / float(smooth_len)
-    smoothed = np.convolve(energy, kernel, mode="same")
-    thresh = noise_floor * (10.0**0.5)  # +5 dB above noise floor
-    below = np.flatnonzero(smoothed[peak_win:] <= thresh)
-    if len(below) > 0 and noise_floor > 1e-18:
-        trunc = min(n, peak_win + int(below[0]))
-        trunc = max(trunc, min(n, int(round(0.05 * fs))))
-    else:
-        trunc = n
-
-    edc = np.zeros(n, dtype=np.float64)
-    tail_sum = np.cumsum(energy[:trunc][::-1])[::-1]
-    edc[:trunc] = tail_sum
-    if trunc < n:
-        edc[trunc:] = tail_sum[-1] if trunc > 0 else 1e-24
-
-    e0 = max(float(edc[0]), 1e-24)
-    edc_db = 10.0 * np.log10(np.maximum(edc / e0, 1e-12))
-    return edc_db, float(snr_db)
+    """Noise-compensated Schroeder decay curve (dB) and decay range above noise (dB)."""
+    analysis = _analyze_decay(band_ir, fs)
+    return analysis.edc_db, analysis.decay_range_db
 
 
 def _fit_decay_interval(
@@ -202,16 +300,17 @@ def _fit_decay_interval(
     fs: int,
     start_db: float,
     end_db: float,
-) -> tuple[float, float]:
-    """Fit a line to ``edc_db`` between ``start_db`` and ``end_db``; return ``(rt60_s, r2)``."""
+) -> tuple[float, float, int]:
+    """Fit ``edc_db`` between ``start_db`` and ``end_db``; return ``(rt60_s, r2, end_index)``."""
+    nan = float("nan")
     idx_start = np.flatnonzero(edc_db <= start_db)
     idx_end = np.flatnonzero(edc_db <= end_db)
     if len(idx_start) == 0 or len(idx_end) == 0:
-        return float("nan"), float("nan")
+        return nan, nan, -1
     i0 = int(idx_start[0])
     i1 = int(idx_end[0])
     if i1 <= i0 + 4:
-        return float("nan"), float("nan")
+        return nan, nan, i1
 
     t = np.arange(i0, i1 + 1, dtype=np.float64) / float(fs)
     y = edc_db[i0 : i1 + 1]
@@ -221,11 +320,11 @@ def _fit_decay_interval(
     dy = y - y_mean
     denom = float(np.sum(dt * dt))
     if denom <= 1e-18:
-        return float("nan"), float("nan")
+        return nan, nan, i1
 
     slope = float(np.sum(dt * dy)) / denom  # dB / s (negative for decay)
     if slope >= -1e-6:
-        return float("nan"), float("nan")
+        return nan, nan, i1
 
     y_pred = y_mean + slope * dt
     ss_res = float(np.sum((y - y_pred) ** 2))
@@ -233,8 +332,23 @@ def _fit_decay_interval(
     r2 = 1.0 - (ss_res / ss_tot) if ss_tot > 1e-18 else 0.0
     rt60 = -60.0 / slope
     if not np.isfinite(rt60) or rt60 <= 0.0 or rt60 > 30.0:
+        return nan, nan, i1
+    return float(rt60), float(max(0.0, min(1.0, r2))), i1
+
+
+def _gated_metric(
+    analysis: _DecayAnalysis, fs: int, start_db: float, end_db: float, min_range_db: float
+) -> tuple[float, float]:
+    """RT60 for one evaluation range, or NaN when the decay is too close to the noise."""
+    rt60, r2, end_index = _fit_decay_interval(analysis.edc_db, fs, start_db, end_db)
+    if (
+        not np.isfinite(rt60)
+        or analysis.decay_range_db < min_range_db
+        or end_index < 0
+        or end_index > analysis.cross_index
+    ):
         return float("nan"), float("nan")
-    return float(rt60), float(max(0.0, min(1.0, r2)))
+    return rt60, r2
 
 
 def compute_rt60(
@@ -244,7 +358,13 @@ def compute_rt60(
     octave_fraction: int = 3,
     max_duration_s: float = 2.5,
 ) -> Rt60Result:
-    """Compute ISO 3382-1 EDT, T20, T30, and Topt across 1/1- or 1/3-octave bands."""
+    """Compute ISO 3382-1 EDT, T20, T30 and the best available value per band.
+
+    Each metric is reported only when the band's decay range above the noise
+    floor covers its evaluation range plus a 10 dB margin, and the fit ends
+    before the decay reaches the noise. ``best_s`` is T30 when valid, else
+    T20, else EDT.
+    """
     h, sample_rate = extract_causal_ir(ir_or_deconv, fs, max_duration_s=max_duration_s)
     frac = 1 if int(octave_fraction) == 1 else 3
     raw_bands = OCTAVE_1_BANDS_HZ if frac == 1 else OCTAVE_3_BANDS_HZ
@@ -256,8 +376,8 @@ def compute_rt60(
     edt_s = np.full(n_bands, np.nan, dtype=np.float64)
     t20_s = np.full(n_bands, np.nan, dtype=np.float64)
     t30_s = np.full(n_bands, np.nan, dtype=np.float64)
-    topt_s = np.full(n_bands, np.nan, dtype=np.float64)
-    snr_arr = np.full(n_bands, np.nan, dtype=np.float64)
+    best_s = np.full(n_bands, np.nan, dtype=np.float64)
+    range_arr = np.full(n_bands, np.nan, dtype=np.float64)
     r2_arr = np.full(n_bands, np.nan, dtype=np.float64)
 
     # Downsampled time axis for storing displayable Schroeder EDC curves (~400 points)
@@ -277,8 +397,8 @@ def compute_rt60(
             edt_s=edt_s,
             t20_s=t20_s,
             t30_s=t30_s,
-            topt_s=topt_s,
-            snr_db=snr_arr,
+            best_s=best_s,
+            snr_db=range_arr,
             r2=r2_arr,
             edc_time_ms=edc_time_ms,
             edc_curves_db=edc_curves,
@@ -289,15 +409,10 @@ def compute_rt60(
             midband_rt60_s=None,
         )
 
-    # Broadband RT60
-    bb_edc, bb_snr = schroeder_edc_db(h, sample_rate)
-    bb_edt, _ = _fit_decay_interval(bb_edc, sample_rate, 0.0, -10.0)
-    bb_t20, _ = _fit_decay_interval(bb_edc, sample_rate, -5.0, -25.0)
-    bb_t30, _ = _fit_decay_interval(bb_edc, sample_rate, -5.0, -35.0)
-    if bb_snr < 25.0:
-        bb_t20 = float("nan")
-    if bb_snr < 35.0:
-        bb_t30 = float("nan")
+    bb = _analyze_decay(h, sample_rate)
+    bb_edt, _ = _gated_metric(bb, sample_rate, 0.0, -10.0, _MIN_RANGE_EDT_DB)
+    bb_t20, _ = _gated_metric(bb, sample_rate, -5.0, -25.0, _MIN_RANGE_T20_DB)
+    bb_t30, _ = _gated_metric(bb, sample_rate, -5.0, -35.0, _MIN_RANGE_T30_DB)
 
     for i, fc in enumerate(bands):
         lo = max(10.0, fc / half_step) / nyq
@@ -306,43 +421,32 @@ def compute_rt60(
             continue
         sos = sp_signal.butter(4, [lo, hi], btype="bandpass", output="sos")
         filtered = sp_signal.sosfilt(sos, h)
-        edc_db, band_snr = schroeder_edc_db(filtered, sample_rate)
-        snr_arr[i] = band_snr
+        analysis = _analyze_decay(filtered, sample_rate)
+        range_arr[i] = analysis.decay_range_db
         if len(edc_indices) > 0:
-            edc_curves[float(fc)] = edc_db[edc_indices]
+            edc_curves[float(fc)] = analysis.edc_db[edc_indices]
 
-        edt_val, edt_r2 = _fit_decay_interval(edc_db, sample_rate, 0.0, -10.0)
-        t20_val, t20_r2 = _fit_decay_interval(edc_db, sample_rate, -5.0, -25.0)
-        t30_val, t30_r2 = _fit_decay_interval(edc_db, sample_rate, -5.0, -35.0)
+        edt_s[i], edt_r2 = _gated_metric(analysis, sample_rate, 0.0, -10.0, _MIN_RANGE_EDT_DB)
+        t20_s[i], t20_r2 = _gated_metric(analysis, sample_rate, -5.0, -25.0, _MIN_RANGE_T20_DB)
+        t30_s[i], t30_r2 = _gated_metric(analysis, sample_rate, -5.0, -35.0, _MIN_RANGE_T30_DB)
 
-        if np.isfinite(edt_val) and band_snr >= 15.0:
-            edt_s[i] = edt_val
-        if np.isfinite(t20_val) and band_snr >= 25.0:
-            t20_s[i] = t20_val
-        if np.isfinite(t30_val) and band_snr >= 35.0:
-            t30_s[i] = t30_val
-
-        # Topt prefers T30 when SNR >= 40 dB, then T20 when SNR >= 30 dB, else EDT
-        if np.isfinite(t30_s[i]) and band_snr >= 40.0:
-            topt_s[i] = t30_s[i]
-            r2_arr[i] = t30_r2
+        if np.isfinite(t30_s[i]):
+            best_s[i], r2_arr[i] = t30_s[i], t30_r2
         elif np.isfinite(t20_s[i]):
-            topt_s[i] = t20_s[i]
-            r2_arr[i] = t20_r2
+            best_s[i], r2_arr[i] = t20_s[i], t20_r2
         elif np.isfinite(edt_s[i]):
-            topt_s[i] = edt_s[i]
-            r2_arr[i] = edt_r2
+            best_s[i], r2_arr[i] = edt_s[i], edt_r2
 
-    mid_mask = (bands >= 500.0) & (bands <= 2000.0) & np.isfinite(topt_s)
-    midband = float(np.mean(topt_s[mid_mask])) if np.any(mid_mask) else None
+    mid_mask = (bands >= _MIDBAND_LOW_HZ) & (bands <= _MIDBAND_HIGH_HZ) & np.isfinite(best_s)
+    midband = float(np.mean(best_s[mid_mask])) if np.any(mid_mask) else None
 
     return Rt60Result(
         band_freqs=bands,
         edt_s=edt_s,
         t20_s=t20_s,
         t30_s=t30_s,
-        topt_s=topt_s,
-        snr_db=snr_arr,
+        best_s=best_s,
+        snr_db=range_arr,
         r2=r2_arr,
         edc_time_ms=edc_time_ms,
         edc_curves_db=edc_curves,
